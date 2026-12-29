@@ -91,6 +91,61 @@ html[data-mode="light"] .ic-moon{display:none}
 .stat .s{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .stat .v .unit{font-size:.55em;color:var(--muted);font-weight:600}
 
+/* ---- Hero：地球仪 + 总览 ---- */
+.hero{display:grid;gap:14px;margin-bottom:14px}
+.hero[data-layout="both"]{grid-template-columns:minmax(360px,47%) 1fr}
+.hero[data-layout="both"] .summary{grid-template-columns:repeat(2,1fr);grid-auto-rows:1fr;margin-bottom:0}
+.hero[data-layout="both"] .stat{display:flex;flex-direction:column;justify-content:center;padding:20px 22px}
+.hero[data-layout="both"] .stat .v{font-size:clamp(26px,3.4vw,38px)}
+.hero[data-layout="globe"]{grid-template-columns:minmax(0,680px);justify-content:center}
+.hero[data-layout="summary"] .summary{margin-bottom:0}
+.globe-panel{border-radius:var(--radius);padding:16px 18px 13px;position:relative;overflow:hidden;
+  background:
+    radial-gradient(1.5px 1.5px at 12% 22%,rgba(255,255,255,.85),transparent 60%),
+    radial-gradient(1px 1px at 84% 14%,rgba(255,255,255,.7),transparent 60%),
+    radial-gradient(1.2px 1.2px at 68% 78%,rgba(255,255,255,.55),transparent 60%),
+    radial-gradient(1px 1px at 26% 86%,rgba(255,255,255,.6),transparent 60%),
+    radial-gradient(1.4px 1.4px at 93% 58%,rgba(255,255,255,.5),transparent 60%),
+    radial-gradient(1px 1px at 6% 62%,rgba(255,255,255,.5),transparent 60%),
+    radial-gradient(58% 52% at 50% 52%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 72%),
+    var(--glass-fallback)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .globe-panel{-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+}
+html[data-mode="light"] .globe-panel{
+  background:
+    radial-gradient(58% 52% at 50% 52%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 72%),
+    var(--glass-fallback)}
+.globe-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:2}
+.globe-head h2{margin:0;font-size:16px;font-weight:720;letter-spacing:.02em}
+.globe-live{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);
+  background:var(--chip);border:1px solid var(--border);padding:4px 10px;border-radius:999px}
+.globe-stage{position:relative;height:clamp(340px,36vw,440px);margin-top:2px}
+.globe-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.globe-overlay{cursor:grab;touch-action:none;border-radius:14px}
+.globe-overlay:active{cursor:grabbing}
+.globe-overlay.is-point{cursor:pointer}
+.globe-fallback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;
+  background-image:radial-gradient(circle at 35% 32%,rgba(255,255,255,.20),transparent 46%),
+    radial-gradient(circle at 50% 50%,transparent 54%,rgba(2,8,32,.58) 100%),
+    url("/assets/earth-day.jpg");
+  background-size:100% 100%,100% 100%,200% 100%;background-repeat:no-repeat,no-repeat,repeat-x;
+  box-shadow:inset -42px -18px 70px rgba(2,8,32,.72),inset 18px 12px 46px rgba(255,255,255,.20),
+    0 0 64px color-mix(in srgb,var(--accent) 55%,transparent)}
+.globe-tip{position:absolute;z-index:3;pointer-events:none;transform:translate(-50%,calc(-100% - 14px));
+  background:var(--glass-strong);border:1px solid var(--border-hi);border-radius:11px;padding:7px 11px;
+  font-size:12.5px;line-height:1.45;white-space:nowrap;box-shadow:0 10px 28px rgba(2,6,24,.4)}
+.globe-tip b{display:block;font-size:13px}
+.globe-tip .tip-sub{color:var(--muted)}
+.globe-foot{display:flex;flex-wrap:wrap;gap:5px 16px;align-items:center;justify-content:space-between;
+  position:relative;z-index:2;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.globe-stats{display:inline-flex;flex-wrap:wrap;gap:5px 14px;align-items:center}
+.globe-stats .lg{display:inline-flex;align-items:center;gap:6px}
+.globe-stats .lg i{width:8px;height:8px;border-radius:50%;flex:none}
+.lg-on i{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.lg-off i{background:#8b93ad}
+.globe-hint{color:var(--faint)}
+
 /* ---- 工具栏 ---- */
 .toolbar{border-radius:var(--radius);padding:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .search-box{flex:1 1 240px;display:flex;align-items:center;gap:8px;background:var(--chip);border:1px solid var(--border);border-radius:13px;padding:0 12px;min-height:42px;color:var(--muted)}
@@ -171,6 +226,11 @@ html[data-mode="light"] .ic-moon{display:none}
 .chart-box canvas{display:block;width:100%;height:170px}
 .chart-note{font-size:12.5px;color:var(--muted);margin:6px 0 0}
 
+@media (max-width:980px){
+  .hero[data-layout="both"]{grid-template-columns:1fr}
+  .hero[data-layout="both"] .summary{grid-auto-rows:auto}
+  .globe-stage{height:clamp(320px,62vw,430px)}
+}
 @media (max-width:900px){.summary{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:560px){
   .topbar{top:8px;padding:9px 12px}
@@ -178,6 +238,9 @@ html[data-mode="light"] .ic-moon{display:none}
   .admin-link{padding:7px 11px}
   .grid{grid-template-columns:1fr}
   .summary{gap:10px}
+  .globe-panel{padding:13px 12px 11px}
+  .globe-stage{height:clamp(290px,86vw,360px)}
+  .globe-hint{display:none}
   .stat{padding:13px 14px}
   .toolbar{padding:10px}
   .search-box{flex-basis:100%}

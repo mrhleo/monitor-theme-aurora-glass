@@ -1,6 +1,6 @@
 # Aurora Glass · 极光玻璃
 
-为 [极简探针 Monitor](https://github.com/monitor-probe/monitor)（monitor-probe/monitor）制作的原创玻璃拟态公开状态页主题。动态极光光晕背景 + 毛玻璃卡片，亮 / 暗双模式，中文界面。
+为 [极简探针 Monitor](https://github.com/monitor-probe/monitor)（monitor-probe/monitor）制作的原创玻璃拟态公开状态页主题。首页是可拖拽旋转的真实 3D 地球仪（NASA 昼 / 夜地球贴图 + 大气辉光），节点按国家位置落点；动态极光光晕背景 + 毛玻璃卡片，亮 / 暗双模式，中文界面。
 
 原生 HTML / CSS / JS，**零构建依赖**：`dist/` 里的文件就是最终产物，改完重新打包即可，不需要 npm install，也不需要 Vite / React。
 
@@ -8,6 +8,7 @@
 
 ## 功能
 
+- **3D 地球仪**：自写 WebGL 渲染的真实地球——昼面 Blue Marble / 夜面城市灯光贴图随亮暗模式切换，带光照、昼夜分界、海洋高光、云层与菲涅尔大气辉光。节点按国家代码的近似中心坐标落点（内置 132 个国家/地区坐标，同国多节点自动小偏移），在线光点呼吸脉冲、离线灰色，节点间有克制的弧线光轨。自动缓慢旋转，可拖拽（带惯性）、悬停看节点名、点击光点打开详情；`prefers-reduced-motion` 时静止，WebGL 不可用时降级为静态贴图球。面板图例显示在线 / 离线数与覆盖国家数，可在主题设置中关闭。
 - **总览统计**：在线 / 全部节点、实时上下行总速率（附最忙节点）、本月与今日流量、累计流量；按分组切换时总览随分组统计。
 - **节点卡片**：在线状态、地区、分组、系统 / 架构、CPU / 内存 / 磁盘进度条、流量额度进度（设了上限时）、实时速率、负载、运行时间、今日 / 本月流量、公开备注、价格与到期天数、离线时长。
 - **延迟显示**：卡片读取最近 1 小时延迟记录，显示各探测点最新延迟与丢包率（最多 3 个）；可在主题设置中关闭。
@@ -58,6 +59,7 @@ tar -xzf theme.tar.gz -C /opt/monitor/data/themes/aurora-glass
 | 默认配色 | 跟随系统 | 跟随系统 / 浅色 / 深色；访客手动切换后以访客选择为准 |
 | 极光强调色 | 极光青紫 | 极光青紫 / 翡翠绿 / 星云紫 / 琥珀橙 / 玫瑰粉 |
 | 公告 | 空 | 页面顶部纯文本公告，留空不显示 |
+| 显示地球仪 | 开 | 首页 3D 地球仪与节点落点 |
 | 显示总览 | 开 | 节点列表上方的统计卡 |
 | 显示价格与到期 | 开 | 卡片与详情中的价格、周期、到期天数 |
 | 卡片显示延迟 | 开 | 每分钟为在线节点（最多 30 台）各读一次最近 1 小时延迟；节点很多时可关 |
@@ -86,7 +88,9 @@ monitor-glass-theme/
 │   ├── apple-touch-icon.png
 │   └── assets/
 │       ├── app.css     # 全部样式（CSS 变量驱动亮暗与强调色）
-│       └── app.js      # 全部逻辑（接口、渲染、图表、演示数据）
+│       ├── app.js      # 全部逻辑（接口、渲染、地球仪、图表、演示数据）
+│       ├── earth-day.jpg    # 地球昼面贴图（NASA Blue Marble，4096×2048）
+│       └── earth-night.jpg  # 地球夜面贴图（NASA Earth at Night，4096×2048）
 ├── scripts/
 │   ├── validate.mjs    # 校验 theme.json / config / 必需文件 / Hub 上限
 │   └── pack.mjs        # 打包 release/theme.tar.gz（+ .sha256）
@@ -123,6 +127,15 @@ gzip -t release/theme.tar.gz   # 检查压缩流完整性（Hub 安装时也会�
 - 官方默认主题（接口与字段范本）：<https://github.com/monitor-probe/monitor-theme-default>
 - [arimrs/monitor-theme-hello-world](https://github.com/arimrs/monitor-theme-hello-world)：优先参考其主题包结构、`theme.json` 配置声明方式与打包校验思路。
 - [Ethan2258/monitor-theme-Glyphscape](https://github.com/Ethan2258/monitor-theme-Glyphscape)：参考其功能组织（分组、筛选排序、延迟展示）与打包规范检查项。
+
+## 地球贴图来源与许可
+
+地球仪贴图为 NASA 公共领域影像，经 three-globe 示例仓库镜像获取后压缩重采样，随主题包分发（不依赖 CDN）：
+
+- 昼面 `earth-day.jpg`：NASA Blue Marble: Next Generation（Reto Stöckli / NASA Earth Observatory，MODIS 数据），<https://visibleearth.nasa.gov/collection/1484/blue-marble>
+- 夜面 `earth-night.jpg`：NASA Earth at Night / Black Marble（NASA Earth Observatory / NOAA，Suomi NPP VIIRS 数据），<https://science.nasa.gov/svs/unprecedented-new-look-at-our-planet-at-night/>
+
+NASA 影像一般不受版权保护，可自由使用（不得暗示 NASA 背书、不得使用 NASA 徽标）。主题代码本身为 MIT。
 
 ## 许可
 

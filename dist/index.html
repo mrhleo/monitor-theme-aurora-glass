@@ -39,7 +39,26 @@
     <button id="retryBtn" class="mini-btn" type="button">重试</button>
   </div>
 
-  <section id="summary" class="summary" aria-label="总览统计" hidden></section>
+  <section id="hero" class="hero" hidden>
+    <div id="globePanel" class="globe-panel glass" hidden>
+      <div class="globe-head">
+        <h2>全球节点</h2>
+        <span class="globe-live"><span class="dot dot-ok" aria-hidden="true"></span>实时分布</span>
+      </div>
+      <div id="globeStage" class="globe-stage">
+        <canvas id="globeGl" class="globe-canvas" aria-hidden="true"></canvas>
+        <div id="globeFallback" class="globe-fallback" hidden aria-hidden="true"></div>
+        <canvas id="globeOverlay" class="globe-canvas globe-overlay" tabindex="0" role="img"
+          aria-label="3D 地球仪：节点按国家位置落点，可拖拽旋转，点击光点查看节点详情"></canvas>
+        <div id="globeTip" class="globe-tip" hidden></div>
+      </div>
+      <div class="globe-foot">
+        <span id="globeStats" class="globe-stats"></span>
+        <span class="globe-hint">拖拽旋转 · 点击光点查看详情</span>
+      </div>
+    </div>
+    <section id="summary" class="summary" aria-label="总览统计" hidden></section>
+  </section>
 
   <section class="toolbar glass" aria-label="筛选与排序">
     <div class="search-box">

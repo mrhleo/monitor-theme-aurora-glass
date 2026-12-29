@@ -68,6 +68,13 @@
     },
     {
       "default": true,
+      "help": "首页 3D 地球仪，节点按国家位置落点，可拖拽旋转",
+      "key": "show_globe",
+      "label": "显示地球仪",
+      "type": "boolean"
+    },
+    {
+      "default": true,
       "help": "节点列表上方的在线数、实时速率与流量统计",
       "key": "show_summary",
       "label": "显示总览",
@@ -95,9 +102,9 @@
       "type": "string"
     }
   ],
-  "description": "原创玻璃拟态主题：动态极光背景、毛玻璃卡片、亮暗双模式、实时指标与历史曲线。",
+  "description": "原创玻璃拟态主题：3D 地球仪节点分布、动态极光背景、毛玻璃卡片、亮暗双模式、实时指标与历史曲线。",
   "name": "Aurora Glass · 极光玻璃",
   "short": "aurora-glass",
   "url": "https://github.com/mrhleo/monitor-theme-aurora-glass",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

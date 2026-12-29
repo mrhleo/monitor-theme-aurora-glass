@@ -8,7 +8,8 @@
      GET /api/themes/aurora-glass/config  站长在面板保存的主题设置
    所有服务端字符串一律用 textContent 渲染，不拼 innerHTML。 */
 const SHORT = "aurora-glass";
-const DEFAULTS = { color_mode: "auto", accent: "aurora", notice: "", show_summary: true, show_price: true, show_latency: true, footer: "" };
+const DEFAULTS = { color_mode: "auto", accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, show_latency: true, footer: "" };
+let globeApi = null;
 const params = new URLSearchParams(location.search);
 const DEMO = params.get("demo") === "1";
 
@@ -21,6 +22,7 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const els = {};
 ["siteName","siteSub","connBadge","connText","modeBtn","demoBanner","notice","errorBar","errorText","retryBtn",
+ "hero","globePanel","globeStage","globeGl","globeOverlay","globeFallback","globeTip","globeStats",
  "summary","search","sort","groups","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "detail","detailTitle","detailSub","detailBody","detailClose"].forEach((id) => { els[id] = $(id); });
 
@@ -151,6 +153,7 @@ function applyMode() {
   const pref = state.modeOverride || params.get("mode") || localStorage.getItem(SHORT + ":mode") || state.config.color_mode || "auto";
   const dark = pref === "dark" || (pref !== "light" && systemDark.matches);
   document.documentElement.dataset.mode = dark ? "dark" : "light";
+  if (globeApi) globeApi.setDark(dark);
   els.modeBtn.setAttribute("aria-label", dark ? "切换到浅色模式" : "切换到深色模式");
 }
 els.modeBtn.addEventListener("click", () => {
@@ -340,6 +343,7 @@ function render() {
 
   renderGroups();
   renderSummary();
+  renderGlobePanel();
   if (!state.nodes) {
     els.resultMeta.textContent = state.error ? "" : "正在加载节点…";
     els.empty.hidden = true;
@@ -357,6 +361,529 @@ function render() {
     else { els.emptyTitle.textContent = "没有符合条件的节点"; els.emptyText.textContent = "换个关键词，或清除状态 / 分组筛选再试。"; }
   }
 }
+
+/* ---------- 3D 地球仪（WebGL 自写渲染，贴图随包分发） ----------
+   昼面 NASA Blue Marble / 夜面 NASA Earth at Night（公共领域影像，见 README）。
+   球面在 fragment shader 里做正射投影采样：光照、昼夜分界、海洋高光、
+   程序云层与菲涅尔大气辉光；节点光点与弧线画在 2D 叠加层。
+   WebGL 不可用时降级为贴图静态球，落点与交互保持可用。 */
+const COUNTRY_POS = (() => {
+  const table = "CN:35,105 HK:22.3,114.2 TW:23.7,121 JP:36.2,138.3 KR:36.5,127.9 KP:40.3,127 MN:46.9,103.8 " +
+    "SG:1.35,103.8 MY:4.2,102 TH:15.9,101 VN:14.1,108.3 PH:12.9,121.8 ID:-2.5,118 MM:21.9,96 KH:12.7,105 " +
+    "LA:19.9,102.5 BN:4.7,115 IN:21.1,78.4 PK:30,69.3 BD:23.7,90.4 LK:7.9,80.7 NP:28.4,84.1 AF:33.9,67.7 " +
+    "KZ:48,67 UZ:41.4,64.6 IR:32.4,53.7 IQ:33.2,43.7 TR:39,35.2 SA:24.6,45 AE:24.2,54.3 QA:25.3,51.2 " +
+    "KW:29.3,47.5 OM:21.5,57 IL:31,34.9 JO:31.2,36.6 LB:33.9,35.9 SY:35,38 YE:15.6,47.6 GE:42.3,43.7 " +
+    "AM:40.1,44.9 AZ:40.1,47.6 GB:54,-2.5 IE:53.2,-8.2 FR:46.6,2.5 DE:51.1,10.4 NL:52.2,5.3 BE:50.6,4.6 " +
+    "LU:49.8,6.1 CH:46.8,8.2 AT:47.6,14.1 IT:42.8,12.8 ES:40.2,-3.6 PT:39.6,-8 SE:62,15 NO:64.5,11.5 " +
+    "FI:63.9,25.7 DK:56.2,9.5 IS:65,-18.7 PL:51.9,19.4 CZ:49.8,15.5 SK:48.7,19.5 HU:47.2,19.5 RO:45.9,25 " +
+    "BG:42.7,25.5 GR:39.1,22 HR:45.3,16.4 RS:44,20.8 BA:43.9,17.7 SI:46.1,15 EE:58.7,25 LV:56.9,24.6 " +
+    "LT:55.9,23.9 UA:48.4,31.8 BY:53.7,28 MD:47.4,28.4 RU:56,70 MT:35.9,14.4 CY:35.1,33.4 AL:41.1,20.1 " +
+    "MK:41.6,21.7 ME:42.7,19.4 US:39.8,-98.6 CA:56.1,-106.3 MX:23.9,-102.6 BR:-10.8,-52.9 AR:-38.4,-63.6 " +
+    "CL:-33.4,-70.7 CO:3.4,-73.1 PE:-9.2,-75 VE:7.1,-66.2 EC:-1.8,-78.2 BO:-16.3,-63.6 PY:-23.4,-58.4 " +
+    "UY:-32.5,-55.8 GT:15.5,-90.3 CR:9.7,-84 PA:8.5,-80.8 CU:21.5,-78.7 DO:18.7,-70.2 PR:18.2,-66.5 " +
+    "JM:18.1,-77.3 TT:10.4,-61.3 BS:25,-77.4 GL:72,-40 AU:-25.3,133.8 NZ:-41.8,172.8 FJ:-17.7,178 " +
+    "PG:-6.3,147 ZA:-29,25 EG:26.8,30.8 NG:9.6,8 KE:0.5,37.9 ET:9.1,40.5 GH:7.9,-1.2 MA:31.8,-6 " +
+    "DZ:28,1.7 TN:33.9,9.6 AO:-12.5,17.9 TZ:-6.4,35 UG:1.4,32.4 MZ:-17.3,35.5 ZM:-14.6,27.9 " +
+    "SN:14.4,-14.5 CI:7.6,-5.6 CM:5.7,12.3 MU:-20.2,57.5 MG:-19,47 RW:-2,30 BW:-22.2,24.7 " +
+    "NA:-22.1,17.1 LY:26.3,17.2 SD:15.6,30.2";
+  const map = new Map();
+  for (const item of table.split(" ")) {
+    const [code, pos] = item.split(":");
+    const [lat, lon] = pos.split(",").map(Number);
+    map.set(code, [lat, lon]);
+  }
+  return map;
+})();
+
+const GLOBE_VERT = "attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.,1.);}";
+const GLOBE_FRAG = `
+precision highp float;
+uniform vec2 uCenter;uniform float uRadius;
+uniform float uLon;uniform float uTilt;uniform float uDark;uniform float uTime;uniform float uTex;
+uniform sampler2D uDay;uniform sampler2D uNight;
+uniform vec3 uAccent;uniform vec3 uAccent2;
+vec3 rotX(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);}
+vec3 rotY(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
+float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float noise(vec3 p){
+  vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+}
+float fbm(vec3 p){
+  float v=0.,a=.55;
+  for(int i=0;i<3;i++){v+=a*noise(p);p=p*2.15+vec3(11.3);a*=.5;}
+  return v;
+}
+void main(){
+  vec2 d=(gl_FragCoord.xy-uCenter)/uRadius;
+  float r=length(d);
+  if(r>1.26)discard;
+  vec3 sun=normalize(vec3(-0.62,0.42,0.66));
+  vec3 atmo=mix(uAccent,vec3(0.30,0.62,1.0),0.5);
+  if(r>1.0){
+    float t=(r-1.0)/0.26;
+    float a=pow(1.0-t,2.6)*0.60;
+    float sunSide=0.55+0.45*dot(normalize(d),normalize(sun.xy));
+    float alpha=a*sunSide*(0.75+0.55*uDark);
+    gl_FragColor=vec4(atmo*alpha,alpha);
+    return;
+  }
+  float z=sqrt(max(0.0,1.0-r*r));
+  vec3 n=vec3(d,z);
+  vec3 g=rotY(rotX(n,-uTilt),uLon);
+  float lon=atan(g.x,g.z);
+  float lat=asin(clamp(g.y,-1.0,1.0));
+  vec2 tuv=vec2((lon+3.14159265)/6.2831853,0.5+lat/3.14159265);
+  vec3 day=pow(texture2D(uDay,tuv).rgb,vec3(0.92))*1.07;
+  vec3 night=texture2D(uNight,tuv).rgb;
+  float diff=dot(n,sun);
+  float dayAmt=smoothstep(-0.06,0.42,diff);
+  float lit=clamp(diff,0.0,1.0);
+  float ocean=smoothstep(0.02,0.16,day.b-day.r)*smoothstep(0.55,0.22,day.r);
+  vec3 hv=normalize(sun+vec3(0.0,0.0,1.0));
+  float spec=pow(max(dot(n,hv),0.0),48.0)*ocean;
+  float cloud=smoothstep(0.54,0.80,fbm(g*3.6+vec3(uTime*0.008,0.0,uTime*0.003)))*0.22;
+  vec3 lightCol=day*(0.46+0.72*lit)+spec*vec3(0.55,0.75,1.0)*(0.2+0.8*dayAmt);
+  lightCol=mix(lightCol,vec3(1.03),cloud*(0.30+0.70*dayAmt));
+  float warm=clamp(night.r*1.25-night.b,0.0,1.0);
+  vec3 lights=warm*warm*vec3(2.7,2.05,1.20)+night*vec3(0.30,0.38,0.52);
+  vec3 darkDay=day*vec3(0.42,0.52,0.80)*(0.22+0.78*lit)+spec*vec3(0.30,0.50,0.90);
+  vec3 darkNight=day*vec3(0.040,0.070,0.150)+lights;
+  vec3 darkCol=mix(darkNight,darkDay,dayAmt*0.94);
+  darkCol=mix(darkCol,vec3(0.72,0.82,1.0),cloud*0.10*dayAmt);
+  vec3 col=mix(lightCol,darkCol,uDark);
+  if(uTex<0.5){
+    col=mix(vec3(0.05,0.14,0.34),vec3(0.16,0.42,0.72),0.35+0.65*lit);
+    col=mix(col,vec3(0.10,0.22,0.48),uDark*0.6);
+  }
+  float fres=pow(1.0-z,2.7);
+  col+=atmo*fres*(0.50+0.50*dayAmt)*(0.70+0.60*uDark);
+  col+=mix(uAccent2,vec3(1.0,0.55,0.30),0.55)*smoothstep(0.30,0.0,abs(diff+0.02))*0.10*(0.35+0.65*uDark);
+  gl_FragColor=vec4(col,1.0);
+}`;
+
+function hexRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return [0.13, 0.83, 0.93];
+  const v = parseInt(m[1], 16);
+  return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
+}
+
+const globe = {
+  lon: (params.has("globe_lon") ? (num(Number(params.get("globe_lon"))) ?? 78) : 78) * Math.PI / 180,
+  tilt: 0.32, vel: 0, dark: document.documentElement.dataset.mode === "dark" ? 1 : 0,
+  darkTarget: document.documentElement.dataset.mode === "dark" ? 1 : 0,
+  markers: [], screen: [], statsSig: "", raf: 0, lastT: 0, visible: false, inView: true,
+  hover: false, dragging: false, gl: null, prog: null, texReady: 0, fallback: false,
+  w: 0, h: 0, dpr: 1, accent: [0.13, 0.83, 0.93], accent2: [0.51, 0.55, 0.97],
+  reduced: matchMedia("(prefers-reduced-motion: reduce)"),
+};
+const globeProject = (latDeg, lonDeg) => {
+  const la = latDeg * Math.PI / 180, lo = lonDeg * Math.PI / 180;
+  const gx = Math.cos(la) * Math.sin(lo), gy = Math.sin(la), gz = Math.cos(la) * Math.cos(lo);
+  const cl = Math.cos(globe.lon), sl = Math.sin(globe.lon);
+  const x1 = gx * cl - gz * sl, z1 = gx * sl + gz * cl;
+  const ct = Math.cos(globe.tilt), st = Math.sin(globe.tilt);
+  const y2 = gy * ct - z1 * st, z2 = gy * st + z1 * ct;
+  const R = Math.min(globe.w, globe.h) * 0.425;
+  return { x: globe.w / 2 + x1 * R, y: globe.h / 2 - y2 * R, z: z2, R };
+};
+
+function globeInitGl() {
+  const canvas = els.globeGl;
+  let gl = null;
+  try { gl = canvas.getContext("webgl", { alpha: true, antialias: true }) || canvas.getContext("experimental-webgl"); } catch { gl = null; }
+  if (!gl) { globe.fallback = true; return; }
+  const compile = (type, src) => {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src); gl.compileShader(sh);
+    return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
+  };
+  const vs = compile(gl.VERTEX_SHADER, GLOBE_VERT);
+  const fs = compile(gl.FRAGMENT_SHADER, GLOBE_FRAG);
+  if (!vs || !fs) { globe.fallback = true; return; }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { globe.fallback = true; return; }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  globe.gl = gl; globe.prog = prog;
+  globe.uni = {};
+  for (const name of ["uCenter","uRadius","uLon","uTilt","uDark","uTime","uTex","uDay","uNight","uAccent","uAccent2"]) {
+    globe.uni[name] = gl.getUniformLocation(prog, name);
+  }
+  const loadTex = (url, unit) => {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([10, 30, 70, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const img = new Image();
+    img.onload = () => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+      const pot = (v) => (v & (v - 1)) === 0;
+      if (pot(img.width) && pot(img.height)) gl.generateMipmap(gl.TEXTURE_2D);
+      else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      const maxAniso = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (maxAniso) gl.texParameterf(gl.TEXTURE_2D, maxAniso.TEXTURE_MAX_ANISOTROPY_EXT,
+        Math.min(8, gl.getParameter(maxAniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      globe.texReady = Math.min(2, globe.texReady + 1);
+      globeDraw(performance.now());
+    };
+    img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
+    img.src = url;
+  };
+  loadTex("/assets/earth-day.jpg", 0);
+  loadTex("/assets/earth-night.jpg", 1);
+  gl.uniform1i(globe.uni.uDay, 0);
+  gl.uniform1i(globe.uni.uNight, 1);
+}
+
+function globeSyncFallback() {
+  els.globeGl.hidden = globe.fallback;
+  els.globeFallback.hidden = !globe.fallback;
+  if (globe.fallback) globeSizeFallback();
+}
+function globeSizeFallback() {
+  const R = Math.min(globe.w, globe.h) * 0.425;
+  const s = Math.max(0, R * 2);
+  els.globeFallback.style.width = s + "px";
+  els.globeFallback.style.height = s + "px";
+  const lonDeg = globe.lon * 180 / Math.PI;
+  const xPct = (((lonDeg + 90) % 360) + 360) % 360 / 1.8;
+  const yPx = s * (globe.tilt * 180 / Math.PI) / 180;
+  els.globeFallback.style.backgroundPosition = "0 0,0 0," + xPct + "% " + yPx + "px";
+}
+
+function globeResize() {
+  const rect = els.globeStage.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  globe.w = rect.width; globe.h = rect.height;
+  globe.dpr = Math.min(devicePixelRatio || 1, 2);
+  for (const canvas of [els.globeGl, els.globeOverlay]) {
+    canvas.width = Math.round(rect.width * globe.dpr);
+    canvas.height = Math.round(rect.height * globe.dpr);
+  }
+  if (globe.gl) globe.gl.viewport(0, 0, els.globeGl.width, els.globeGl.height);
+  if (globe.fallback) globeSizeFallback();
+}
+
+function globeAccentColors() {
+  const cs = getComputedStyle(document.documentElement);
+  globe.accent = hexRgb(cs.getPropertyValue("--accent"));
+  globe.accent2 = hexRgb(cs.getPropertyValue("--accent2"));
+  const toCss = (c, a) => "rgba(" + c.map((v) => Math.round(v * 255)).join(",") + "," + a + ")";
+  globe.accentCss = (a) => toCss(globe.accent, a);
+  globe.accent2Css = (a) => toCss(globe.accent2, a);
+}
+
+function globeDrawGl(now) {
+  const gl = globe.gl;
+  if (!gl) return;
+  const R = Math.min(globe.w, globe.h) * 0.425 * globe.dpr;
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(globe.uni.uCenter, globe.w / 2 * globe.dpr, globe.h / 2 * globe.dpr);
+  gl.uniform1f(globe.uni.uRadius, R);
+  gl.uniform1f(globe.uni.uLon, globe.lon);
+  gl.uniform1f(globe.uni.uTilt, globe.tilt);
+  gl.uniform1f(globe.uni.uDark, globe.dark);
+  gl.uniform1f(globe.uni.uTime, globe.reduced.matches ? 0 : now / 1000);
+  gl.uniform1f(globe.uni.uTex, globe.texReady >= 1 ? 1 : 0);
+  gl.uniform3fv(globe.uni.uAccent, globe.accent);
+  gl.uniform3fv(globe.uni.uAccent2, globe.accent2);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function globeDrawOverlay(now) {
+  const canvas = els.globeOverlay;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(globe.dpr, 0, 0, globe.dpr, 0, 0);
+  ctx.clearRect(0, 0, globe.w, globe.h);
+  const pts = globe.markers.map((m) => ({ m, ...globeProject(m.lat, m.lon) }));
+  globe.screen = pts.filter((p) => p.z > 0.06);
+  const cx = globe.w / 2, cy = globe.h / 2;
+  /* 节点间弧线光轨（克制：只连在线且同在正面的一小部分） */
+  const online = globe.screen.filter((p) => p.m.online);
+  ctx.lineWidth = 1.3;
+  let arcs = 0;
+  for (let i = 0; i < online.length && arcs < 14; i++) {
+    for (const step of [1, 2]) {
+      const a = online[i], b = online[i + step];
+      if (!b || arcs >= 14) continue;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const dx = mx - cx, dy = my - cy;
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (dist < 26) continue;
+      const lift = 0.30 + dist / Math.max(1, a.R) * 0.16;
+      const qx = mx + dx * lift, qy = my + dy * lift - dist * 0.10;
+      const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      grad.addColorStop(0, globe.accentCss(0.05));
+      grad.addColorStop(0.5, globe.accentCss(0.34));
+      grad.addColorStop(1, globe.accent2Css(0.05));
+      ctx.strokeStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(qx, qy, b.x, b.y);
+      ctx.stroke();
+      if (!globe.reduced.matches) {
+        const t = (now / 5200 + (i * 0.37 + step * 0.19)) % 1;
+        const px = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * qx + t * t * b.x;
+        const py = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * qy + t * t * b.y;
+        ctx.fillStyle = globe.accentCss(0.85 * Math.sin(t * Math.PI));
+        ctx.beginPath(); ctx.arc(px, py, 1.9, 0, Math.PI * 2); ctx.fill();
+      }
+      arcs++;
+    }
+  }
+  /* 节点光点 */
+  for (const p of globe.screen) {
+    const fade = clamp((p.z - 0.06) / 0.35, 0.25, 1);
+    if (p.m.online) {
+      const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 17);
+      glow.addColorStop(0, globe.accentCss(0.55 * fade));
+      glow.addColorStop(1, globe.accentCss(0));
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, Math.PI * 2); ctx.fill();
+      if (!globe.reduced.matches) {
+        const phase = (now / 2400 + p.m.phase) % 1;
+        ctx.strokeStyle = globe.accentCss(0.5 * (1 - phase) * fade);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 6 + phase * 11, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = globe.accentCss(fade);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255," + (0.95 * fade) + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.1, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = "rgba(139,147,173," + (0.9 * fade) + ")";
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(220,226,245," + (0.55 * fade) + ")";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5.4, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+}
+
+function globeDraw(now) {
+  if (!globe.w) globeResize();
+  if (!globe.w) return;
+  if (globe.fallback) globeSizeFallback();
+  else globeDrawGl(now);
+  globeDrawOverlay(now);
+}
+
+function globeLoop(now) {
+  globe.raf = 0;
+  if (!globe.visible || document.hidden || !globe.inView) return;
+  const dt = Math.min(50, now - (globe.lastT || now)) / 1000;
+  globe.lastT = now;
+  globe.dark += (globe.darkTarget - globe.dark) * Math.min(1, dt * 5);
+  if (!globe.dragging) {
+    if (Math.abs(globe.vel) > 0.0004) {
+      globe.lon += globe.vel * dt;
+      globe.vel *= Math.pow(0.12, dt);
+    } else if (!globe.hover && !globe.reduced.matches) {
+      globe.lon -= 0.042 * dt;
+    }
+  }
+  globeDraw(now);
+  globe.raf = requestAnimationFrame(globeLoop);
+}
+function globeStart() {
+  if (!globe.raf && globe.visible && !document.hidden && globe.inView) {
+    globe.lastT = 0;
+    globe.raf = requestAnimationFrame(globeLoop);
+  }
+}
+function globeStop() {
+  if (globe.raf) cancelAnimationFrame(globe.raf);
+  globe.raf = 0;
+}
+
+function globeUpdateData() {
+  const nodes = groupNodes(state.nodes || []);
+  const perCountry = new Map();
+  const markers = [];
+  let unplaced = 0;
+  for (const n of nodes) {
+    const code = str(n.country).toUpperCase();
+    const pos = COUNTRY_POS.get(code);
+    if (!pos) { unplaced++; continue; }
+    const idx = perCountry.get(code) || 0;
+    perCountry.set(code, idx + 1);
+    const ang = idx * 2.39996;
+    const dist = Math.min(2.4, 0.95 * Math.sqrt(idx));
+    const lat = clamp(pos[0] + dist * Math.cos(ang) * 0.72, -82, 84);
+    const lon = pos[1] + dist * Math.sin(ang) / Math.max(0.4, Math.cos(pos[0] * Math.PI / 180));
+    const hash = [...String(n.id)].reduce((s, c) => s + c.charCodeAt(0), 0);
+    markers.push({ id: n.id, name: str(n.name) || "未命名节点", code, online: !!n.online, lat, lon, phase: (hash % 100) / 100 });
+  }
+  globe.markers = markers;
+  const online = nodes.filter((n) => n.online).length;
+  const countries = perCountry.size;
+  const sig = [nodes.length, online, countries, unplaced, state.group].join("|");
+  if (sig !== globe.statsSig) {
+    globe.statsSig = sig;
+    const parts = [];
+    const lg = (cls, text) => {
+      const s = el("span", "lg " + cls);
+      s.append(el("i"), document.createTextNode(text));
+      return s;
+    };
+    parts.push(lg("lg-on", "在线 " + online), lg("lg-off", "离线 " + (nodes.length - online)));
+    parts.push(el("span", "", "覆盖 " + countries + " 个国家/地区" + (unplaced ? " · " + unplaced + " 台未标注地区" : "")));
+    els.globeStats.replaceChildren(...parts);
+    els.globeOverlay.setAttribute("aria-label",
+      "3D 地球仪：共 " + nodes.length + " 个节点，在线 " + online + " 个，覆盖 " + countries +
+      " 个国家/地区。可拖拽旋转，点击光点查看节点详情。");
+  }
+}
+
+function renderGlobePanel() {
+  const showGlobe = !!(state.config.show_globe && state.nodes);
+  els.globePanel.hidden = !showGlobe;
+  const showSummary = !els.summary.hidden;
+  els.hero.hidden = !(showGlobe || showSummary);
+  els.hero.dataset.layout = showGlobe && showSummary ? "both" : showGlobe ? "globe" : "summary";
+  globe.visible = showGlobe;
+  if (showGlobe) {
+    globeAccentColors();
+    globeUpdateData();
+    globeResize();
+    globeStart();
+    if (!globe.raf) globeDraw(performance.now());
+  } else {
+    globeStop();
+    els.globeTip.hidden = true;
+  }
+}
+
+/* 地球仪交互：拖拽旋转（带惯性）、悬停提示、点击开详情 */
+function globeHit(x, y, radius) {
+  let best = null, bestD = radius;
+  for (const p of globe.screen) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+function globeShowTip(p) {
+  const tip = els.globeTip;
+  tip.replaceChildren(
+    el("b", "", p.m.name),
+    el("span", "tip-sub", countryLabel(p.m.code) + " · " + (p.m.online ? "在线" : "离线")),
+  );
+  tip.hidden = false;
+  tip.style.left = clamp(p.x, 70, Math.max(70, globe.w - 70)) + "px";
+  tip.style.top = Math.max(46, p.y) + "px";
+}
+(function globeBind() {
+  const stage = els.globeStage;
+  const overlay = els.globeOverlay;
+  let drag = null;
+  const pos = (e) => {
+    const rect = stage.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  overlay.addEventListener("pointerdown", (e) => {
+    const p = pos(e);
+    drag = { x: p.x, y: p.y, lon: globe.lon, tilt: globe.tilt, moved: 0, t: performance.now(), lastX: p.x, lastT: performance.now() };
+    globe.dragging = true;
+    globe.vel = 0;
+    overlay.setPointerCapture?.(e.pointerId);
+    els.globeTip.hidden = true;
+  });
+  overlay.addEventListener("pointermove", (e) => {
+    const p = pos(e);
+    if (drag) {
+      const R = Math.max(60, Math.min(globe.w, globe.h) * 0.425);
+      const dx = p.x - drag.x, dy = p.y - drag.y;
+      drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
+      globe.lon = drag.lon - dx / R;
+      globe.tilt = clamp(drag.tilt + dy / R * 0.75, -1.05, 1.05);
+      const now = performance.now();
+      if (now > drag.lastT) globe.vel = -(p.x - drag.lastX) / R / ((now - drag.lastT) / 1000);
+      drag.lastX = p.x; drag.lastT = now;
+      if (!globe.raf) globeDraw(now);
+      return;
+    }
+    if (e.pointerType === "touch") return;
+    const hit = globeHit(p.x, p.y, 16);
+    overlay.classList.toggle("is-point", !!hit);
+    if (hit) globeShowTip(hit); else els.globeTip.hidden = true;
+  });
+  const endDrag = (e) => {
+    if (!drag) return;
+    const wasDrag = drag.moved > 6;
+    drag = null;
+    globe.dragging = false;
+    if (globe.reduced.matches) globe.vel = 0;
+    globe.vel = clamp(globe.vel, -2.2, 2.2);
+    if (!wasDrag) {
+      const p = pos(e);
+      const hit = globeHit(p.x, p.y, e.pointerType === "touch" ? 24 : 16);
+      if (hit) { els.globeTip.hidden = true; openDetail(hit.m.id); }
+    }
+    globeStart();
+  };
+  overlay.addEventListener("pointerup", endDrag);
+  overlay.addEventListener("pointercancel", () => { drag = null; globe.dragging = false; globe.vel = 0; });
+  stage.addEventListener("pointerenter", () => { globe.hover = true; });
+  stage.addEventListener("pointerleave", () => {
+    globe.hover = false;
+    els.globeTip.hidden = true;
+    overlay.classList.remove("is-point");
+  });
+  overlay.addEventListener("focus", () => { globe.hover = true; });
+  overlay.addEventListener("blur", () => { globe.hover = false; });
+  overlay.addEventListener("keydown", (e) => {
+    const step = 0.11;
+    if (e.key === "ArrowLeft") globe.lon += step;
+    else if (e.key === "ArrowRight") globe.lon -= step;
+    else if (e.key === "ArrowUp") globe.tilt = clamp(globe.tilt + step * 0.7, -1.05, 1.05);
+    else if (e.key === "ArrowDown") globe.tilt = clamp(globe.tilt - step * 0.7, -1.05, 1.05);
+    else return;
+    e.preventDefault();
+    globeDraw(performance.now());
+  });
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => { if (globe.visible) { globeResize(); globeDraw(performance.now()); } }).observe(stage);
+  }
+  if (typeof IntersectionObserver === "function") {
+    new IntersectionObserver((entries) => {
+      globe.inView = entries[0].isIntersecting;
+      if (globe.inView) globeStart(); else globeStop();
+    }, { threshold: 0.04 }).observe(els.globePanel);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) globeStop(); else globeStart();
+  });
+  globeAccentColors();
+  globeInitGl();
+  globeSyncFallback();
+  globeApi = {
+    setDark(dark) {
+      globe.darkTarget = dark ? 1 : 0;
+      if (!globe.raf && globe.visible) { globe.dark = globe.darkTarget; globeDraw(performance.now()); }
+    },
+  };
+})();
 
 /* ---------- 延迟（卡片）：读最近 1 小时 ping 记录 ---------- */
 function summarizePing(history) {
