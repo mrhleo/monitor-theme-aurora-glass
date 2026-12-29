@@ -8,8 +8,7 @@
      GET /api/themes/aurora-glass/config  站长在面板保存的主题设置
    所有服务端字符串一律用 textContent 渲染，不拼 innerHTML。 */
 const SHORT = "aurora-glass";
-const DEFAULTS = { color_mode: "auto", accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, footer: "" };
-let globeApi = null;
+const DEFAULTS = { accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, footer: "" };
 const params = new URLSearchParams(location.search);
 const DEMO = params.get("demo") === "1";
 
@@ -21,7 +20,7 @@ const state = {
 };
 const $ = (id) => document.getElementById(id);
 const els = {};
-["siteName","siteSub","connBadge","connText","modeBtn","demoBanner","notice","errorBar","errorText","retryBtn",
+["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn",
  "hero","globePanel","globeStage","globeGl","globeOverlay","globeFallback","globeTip","globeStats",
  "summary","search","sort","groups","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "detail","detailTitle","detailSub","detailBody","detailClose"].forEach((id) => { els[id] = $(id); });
@@ -143,22 +142,7 @@ async function loadMe() {
   try { state.me = await api("/api/me"); } catch { state.me = null; }
 }
 
-/* ---------- 亮暗模式 ---------- */
-const systemDark = matchMedia("(prefers-color-scheme: dark)");
-function applyMode() {
-  const pref = state.modeOverride || params.get("mode") || localStorage.getItem(SHORT + ":mode") || state.config.color_mode || "auto";
-  const dark = pref === "dark" || (pref !== "light" && systemDark.matches);
-  document.documentElement.dataset.mode = dark ? "dark" : "light";
-  if (globeApi) globeApi.setDark(dark);
-  els.modeBtn.setAttribute("aria-label", dark ? "切换到浅色模式" : "切换到深色模式");
-}
-els.modeBtn.addEventListener("click", () => {
-  const next = document.documentElement.dataset.mode === "dark" ? "light" : "dark";
-  state.modeOverride = next;
-  localStorage.setItem(SHORT + ":mode", next);
-  applyMode();
-});
-systemDark.addEventListener?.("change", applyMode);
+/* 仅夜间配色：不跟随系统、不读旧模式配置与记忆，?mode=light 也保持夜间。 */
 
 /* ---------- 渲染：总览 / 分组 / 卡片 ---------- */
 function setConn(kind, text) {
@@ -195,7 +179,11 @@ function renderSummary() {
   ];
   els.summary.replaceChildren(...cards.map(([k, v, s]) => {
     const c = el("div", "stat glass");
-    c.append(el("div", "k", k), el("div", "v", v), el("div", "s", s));
+    const val = el("div", "v");
+    const m = /^(.*?)\s((?:KB|MB|GB|TB|PB|B)(?:\/s)?)$/.exec(v);
+    if (m) val.append(document.createTextNode(m[1] + " "), el("span", "unit", m[2]));
+    else val.textContent = v;
+    c.append(el("div", "k", k), val, el("div", "s", s));
     return c;
   }));
 }
@@ -381,7 +369,7 @@ const GLOBE_VERT = "attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.,1.)
 const GLOBE_FRAG = `
 precision highp float;
 uniform vec2 uCenter;uniform float uRadius;
-uniform float uLon;uniform float uTilt;uniform float uDark;uniform float uTime;uniform float uTex;
+uniform float uLon;uniform float uTilt;uniform float uTime;uniform float uTex;
 uniform sampler2D uDay;uniform sampler2D uNight;
 uniform vec3 uAccent;uniform vec3 uAccent2;
 vec3 rotX(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);}
@@ -407,7 +395,7 @@ void main(){
     float t=(r-1.0)/0.26;
     float a=pow(1.0-t,2.6)*0.60;
     float sunSide=0.55+0.45*dot(normalize(d),normalize(sun.xy));
-    float alpha=a*sunSide*(0.75+0.55*uDark);
+    float alpha=a*sunSide*1.30;
     gl_FragColor=vec4(atmo*alpha,alpha);
     return;
   }
@@ -426,22 +414,20 @@ void main(){
   vec3 hv=normalize(sun+vec3(0.0,0.0,1.0));
   float spec=pow(max(dot(n,hv),0.0),48.0)*ocean;
   float cloud=smoothstep(0.54,0.80,fbm(g*3.6+vec3(uTime*0.008,0.0,uTime*0.003)))*0.22;
-  vec3 lightCol=day*(0.46+0.72*lit)+spec*vec3(0.55,0.75,1.0)*(0.2+0.8*dayAmt);
-  lightCol=mix(lightCol,vec3(1.03),cloud*(0.30+0.70*dayAmt));
   float warm=clamp(night.r*1.25-night.b,0.0,1.0);
   vec3 lights=warm*warm*vec3(2.7,2.05,1.20)+night*vec3(0.30,0.38,0.52);
   vec3 darkDay=day*vec3(0.42,0.52,0.80)*(0.22+0.78*lit)+spec*vec3(0.30,0.50,0.90);
   vec3 darkNight=day*vec3(0.040,0.070,0.150)+lights;
   vec3 darkCol=mix(darkNight,darkDay,dayAmt*0.94);
   darkCol=mix(darkCol,vec3(0.72,0.82,1.0),cloud*0.10*dayAmt);
-  vec3 col=mix(lightCol,darkCol,uDark);
+  vec3 col=darkCol;
   if(uTex<0.5){
     col=mix(vec3(0.05,0.14,0.34),vec3(0.16,0.42,0.72),0.35+0.65*lit);
-    col=mix(col,vec3(0.10,0.22,0.48),uDark*0.6);
+    col=mix(col,vec3(0.10,0.22,0.48),0.6);
   }
   float fres=pow(1.0-z,2.7);
-  col+=atmo*fres*(0.50+0.50*dayAmt)*(0.70+0.60*uDark);
-  col+=mix(uAccent2,vec3(1.0,0.55,0.30),0.55)*smoothstep(0.30,0.0,abs(diff+0.02))*0.10*(0.35+0.65*uDark);
+  col+=atmo*fres*(0.50+0.50*dayAmt)*1.30;
+  col+=mix(uAccent2,vec3(1.0,0.55,0.30),0.55)*smoothstep(0.30,0.0,abs(diff+0.02))*0.10;
   gl_FragColor=vec4(col,1.0);
 }`;
 
@@ -454,8 +440,7 @@ function hexRgb(hex) {
 
 const globe = {
   lon: (params.has("globe_lon") ? (num(Number(params.get("globe_lon"))) ?? 78) : 78) * Math.PI / 180,
-  tilt: 0.32, vel: 0, dark: document.documentElement.dataset.mode === "dark" ? 1 : 0,
-  darkTarget: document.documentElement.dataset.mode === "dark" ? 1 : 0,
+  tilt: 0.32, vel: 0,
   markers: [], screen: [], statsSig: "", raf: 0, lastT: 0, visible: false, inView: true,
   hover: false, dragging: false, gl: null, prog: null, texReady: 0, fallback: false,
   w: 0, h: 0, dpr: 1, accent: [0.13, 0.83, 0.93], accent2: [0.51, 0.55, 0.97],
@@ -499,7 +484,7 @@ function globeInitGl() {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   globe.gl = gl; globe.prog = prog;
   globe.uni = {};
-  for (const name of ["uCenter","uRadius","uLon","uTilt","uDark","uTime","uTex","uDay","uNight","uAccent","uAccent2"]) {
+  for (const name of ["uCenter","uRadius","uLon","uTilt","uTime","uTex","uDay","uNight","uAccent","uAccent2"]) {
     globe.uni[name] = gl.getUniformLocation(prog, name);
   }
   const loadTex = (url, unit) => {
@@ -529,8 +514,8 @@ function globeInitGl() {
     img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
     img.src = url;
   };
-  loadTex("/assets/earth-day.jpg?v=1.2.0", 0);
-  loadTex("/assets/earth-night.jpg?v=1.2.0", 1);
+  loadTex("/assets/earth-day.jpg?v=1.3.0", 0);
+  loadTex("/assets/earth-night.jpg?v=1.3.0", 1);
   gl.uniform1i(globe.uni.uDay, 0);
   gl.uniform1i(globe.uni.uNight, 1);
 }
@@ -583,7 +568,6 @@ function globeDrawGl(now) {
   gl.uniform1f(globe.uni.uRadius, R);
   gl.uniform1f(globe.uni.uLon, globe.lon);
   gl.uniform1f(globe.uni.uTilt, globe.tilt);
-  gl.uniform1f(globe.uni.uDark, globe.dark);
   gl.uniform1f(globe.uni.uTime, globe.reduced.matches ? 0 : now / 1000);
   gl.uniform1f(globe.uni.uTex, globe.texReady >= 1 ? 1 : 0);
   gl.uniform3fv(globe.uni.uAccent, globe.accent);
@@ -675,7 +659,6 @@ function globeLoop(now) {
   if (!globe.visible || document.hidden || !globe.inView) return;
   const dt = Math.min(50, now - (globe.lastT || now)) / 1000;
   globe.lastT = now;
-  globe.dark += (globe.darkTarget - globe.dark) * Math.min(1, dt * 5);
   if (!globe.dragging) {
     if (Math.abs(globe.vel) > 0.0004) {
       globe.lon += globe.vel * dt;
@@ -859,12 +842,6 @@ function globeShowTip(p) {
   globeAccentColors();
   globeInitGl();
   globeSyncFallback();
-  globeApi = {
-    setDark(dark) {
-      globe.darkTarget = dark ? 1 : 0;
-      if (!globe.raf && globe.visible) { globe.dark = globe.darkTarget; globeDraw(performance.now()); }
-    },
-  };
 })();
 
 /* ---------- 详情与 Canvas 曲线 ---------- */
@@ -1254,10 +1231,8 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- 启动 ---------- */
 (async function init() {
-  applyMode();
   render();
   await Promise.all([loadConfig(), loadMe()]);
-  applyMode();
   render();
   if (DEMO) {
     state.nodes = demoFleet();
