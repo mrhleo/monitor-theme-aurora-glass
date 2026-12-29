@@ -12,7 +12,7 @@
 /* 首帧前确定亮暗，避免闪烁：URL 参数 > 访客记忆 > 系统。站点默认在配置加载后再校正。 */
 (function(){try{var q=new URLSearchParams(location.search).get("mode");var saved=localStorage.getItem("aurora-glass:mode");var mode=q||saved||"auto";var dark=mode==="dark"||(mode!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.mode=dark?"dark":"light";document.documentElement.dataset.modePref=mode;}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/app.css?v=1.1.1">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -115,6 +115,6 @@
   <div id="detailBody" class="detail-body"></div>
 </dialog>
 
-<script src="/assets/app.js" defer></script>
+<script src="/assets/app.js?v=1.1.1" defer></script>
 </body>
 </html>

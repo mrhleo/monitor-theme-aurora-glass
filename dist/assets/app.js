@@ -547,8 +547,8 @@ function globeInitGl() {
     img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
     img.src = url;
   };
-  loadTex("/assets/earth-day.jpg", 0);
-  loadTex("/assets/earth-night.jpg", 1);
+  loadTex("/assets/earth-day.jpg?v=1.1.1", 0);
+  loadTex("/assets/earth-night.jpg?v=1.1.1", 1);
   gl.uniform1i(globe.uni.uDay, 0);
   gl.uniform1i(globe.uni.uNight, 1);
 }

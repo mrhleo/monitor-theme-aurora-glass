@@ -128,7 +128,7 @@ html[data-mode="light"] .globe-panel{
 .globe-fallback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;
   background-image:radial-gradient(circle at 35% 32%,rgba(255,255,255,.20),transparent 46%),
     radial-gradient(circle at 50% 50%,transparent 54%,rgba(2,8,32,.58) 100%),
-    url("/assets/earth-day.jpg");
+    url("/assets/earth-day.jpg?v=1.1.1");
   background-size:100% 100%,100% 100%,200% 100%;background-repeat:no-repeat,no-repeat,repeat-x;
   box-shadow:inset -42px -18px 70px rgba(2,8,32,.72),inset 18px 12px 46px rgba(255,255,255,.20),
     0 0 64px color-mix(in srgb,var(--accent) 55%,transparent)}
