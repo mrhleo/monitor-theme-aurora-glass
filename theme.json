@@ -1,0 +1,103 @@
+{
+  "author": "mrhleo",
+  "config": [
+    {
+      "label": "外观",
+      "type": "title"
+    },
+    {
+      "default": "auto",
+      "help": "访客手动切换后，以访客自己的选择为准",
+      "key": "color_mode",
+      "label": "默认配色",
+      "options": [
+        {
+          "label": "跟随系统",
+          "value": "auto"
+        },
+        {
+          "label": "浅色",
+          "value": "light"
+        },
+        {
+          "label": "深色",
+          "value": "dark"
+        }
+      ],
+      "type": "select"
+    },
+    {
+      "default": "aurora",
+      "help": "背景光晕与进度条的主色调",
+      "key": "accent",
+      "label": "极光强调色",
+      "options": [
+        {
+          "label": "极光青紫",
+          "value": "aurora"
+        },
+        {
+          "label": "翡翠绿",
+          "value": "emerald"
+        },
+        {
+          "label": "星云紫",
+          "value": "violet"
+        },
+        {
+          "label": "琥珀橙",
+          "value": "amber"
+        },
+        {
+          "label": "玫瑰粉",
+          "value": "rose"
+        }
+      ],
+      "type": "select"
+    },
+    {
+      "label": "内容",
+      "type": "title"
+    },
+    {
+      "default": "",
+      "help": "显示在页面顶部，纯文本，留空不显示",
+      "key": "notice",
+      "label": "公告",
+      "type": "text"
+    },
+    {
+      "default": true,
+      "help": "节点列表上方的在线数、实时速率与流量统计",
+      "key": "show_summary",
+      "label": "显示总览",
+      "type": "boolean"
+    },
+    {
+      "default": true,
+      "help": "卡片与详情中的价格、付款周期和到期天数（仅控制显示）",
+      "key": "show_price",
+      "label": "显示价格与到期",
+      "type": "boolean"
+    },
+    {
+      "default": true,
+      "help": "为每个节点读取最近 1 小时延迟记录并在卡片上显示；节点很多时可关闭以减少请求",
+      "key": "show_latency",
+      "label": "卡片显示延迟",
+      "type": "boolean"
+    },
+    {
+      "default": "",
+      "help": "显示在页面底部，纯文本，留空不显示",
+      "key": "footer",
+      "label": "页脚文字",
+      "type": "string"
+    }
+  ],
+  "description": "原创玻璃拟态主题：动态极光背景、毛玻璃卡片、亮暗双模式、实时指标与历史曲线。",
+  "name": "Aurora Glass · 极光玻璃",
+  "short": "aurora-glass",
+  "url": "https://github.com/mrhleo/monitor-theme-aurora-glass",
+  "version": "1.0.0"
+}

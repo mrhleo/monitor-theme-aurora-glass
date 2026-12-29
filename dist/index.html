@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="dark" data-accent="aurora">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="服务器状态监控">
+<meta name="color-scheme" content="light dark">
+<title>Monitor</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script>
+/* 首帧前确定亮暗，避免闪烁：URL 参数 > 访客记忆 > 系统。站点默认在配置加载后再校正。 */
+(function(){try{var q=new URLSearchParams(location.search).get("mode");var saved=localStorage.getItem("aurora-glass:mode");var mode=q||saved||"auto";var dark=mode==="dark"||(mode!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.mode=dark?"dark":"light";document.documentElement.dataset.modePref=mode;}catch(e){}})();
+</script>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
+
+<header class="topbar glass">
+  <a class="brand" href="/" aria-label="返回首页">
+    <img class="brand-logo" src="/favicon.svg" alt="" width="34" height="34">
+    <span class="brand-text"><strong id="siteName">Monitor</strong><small id="siteSub">服务器状态</small></span>
+  </a>
+  <div class="top-actions">
+    <span id="connBadge" class="conn" role="status"><span class="dot dot-wait" aria-hidden="true"></span><span id="connText">连接中</span></span>
+    <button id="modeBtn" class="icon-btn" type="button" aria-label="切换亮暗模式" title="切换亮暗模式">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path class="ic-moon" d="M20 13.2A8.5 8.5 0 1 1 10.8 4 6.8 6.8 0 0 0 20 13.2Z"/><g class="ic-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8"/></g></svg>
+    </button>
+    <a class="admin-link" href="/admin">后台</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="demoBanner" class="banner banner-demo" hidden>演示数据 · 当前为 <code>?demo=1</code> 预览模式，页面中的节点与指标均为虚构示例，不代表真实服务器。</div>
+  <div id="notice" class="banner glass" hidden></div>
+  <div id="errorBar" class="banner banner-error" role="alert" hidden>
+    <span id="errorText"></span>
+    <button id="retryBtn" class="mini-btn" type="button">重试</button>
+  </div>
+
+  <section id="summary" class="summary" aria-label="总览统计" hidden></section>
+
+  <section class="toolbar glass" aria-label="筛选与排序">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      <input id="search" type="search" placeholder="搜索节点、地区、系统、分组…" aria-label="搜索节点" autocomplete="off">
+      <kbd aria-hidden="true">/</kbd>
+    </div>
+    <div class="seg" role="group" aria-label="在线状态筛选">
+      <button type="button" data-status="all" class="seg-btn is-on" aria-pressed="true">全部</button>
+      <button type="button" data-status="online" class="seg-btn" aria-pressed="false">在线</button>
+      <button type="button" data-status="offline" class="seg-btn" aria-pressed="false">离线</button>
+    </div>
+    <label class="sort-label">排序
+      <select id="sort" aria-label="节点排序方式">
+        <option value="default">默认顺序</option>
+        <option value="name">名称</option>
+        <option value="cpu">CPU 占用</option>
+        <option value="mem">内存占用</option>
+        <option value="disk">磁盘占用</option>
+        <option value="traffic">本月流量</option>
+        <option value="rate">实时网速</option>
+        <option value="latency">延迟（低→高）</option>
+        <option value="expiry">到期时间</option>
+      </select>
+    </label>
+  </section>
+
+  <nav id="groups" class="groups" aria-label="节点分组" hidden></nav>
+
+  <p id="resultMeta" class="result-meta" role="status"></p>
+  <section id="grid" class="grid" aria-label="节点列表" aria-live="off"></section>
+  <div id="empty" class="empty glass" hidden>
+    <div class="empty-orb" aria-hidden="true"></div>
+    <h2 id="emptyTitle">暂无节点</h2>
+    <p id="emptyText">还没有可显示的节点。</p>
+  </div>
+
+  <footer class="footer">
+    <span id="footerText"></span>
+    <span>Powered by <a href="https://github.com/monitor-probe/monitor" rel="noopener noreferrer" target="_blank">Monitor</a> · Aurora Glass 主题</span>
+  </footer>
+</main>
+
+<dialog id="detail" class="detail glass" aria-labelledby="detailTitle">
+  <div class="detail-head">
+    <div class="detail-title-box">
+      <h2 id="detailTitle">节点详情</h2>
+      <p id="detailSub" class="muted"></p>
+    </div>
+    <button id="detailClose" class="icon-btn" type="button" aria-label="关闭详情">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+    </button>
+  </div>
+  <div id="detailBody" class="detail-body"></div>
+</dialog>
+
+<script src="/assets/app.js" defer></script>
+</body>
+</html>
