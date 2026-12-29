@@ -1,5 +1,5 @@
 {
-  "description": "Aurora Glass · 极光玻璃 — 极简探针 Monitor 玻璃拟态主题（原生 HTML/CSS/JS，零构建依赖）",
+  "description": "My World · 液体玻璃我的地球 — 极简探针 Monitor 玻璃拟态主题（原生 HTML/CSS/JS，零构建依赖）",
   "engines": {
     "node": ">=18"
   },
@@ -11,5 +11,5 @@
     "serve": "python3 -m http.server 4173 --directory dist"
   },
   "type": "module",
-  "version": "1.1.1"
+  "version": "1.2.0"
 }

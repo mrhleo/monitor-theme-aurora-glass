@@ -1,5 +1,5 @@
 "use strict";
-/* Aurora Glass · 极光玻璃 —— 原生 JS，零依赖。
+/* My World · 液体玻璃我的地球 —— 原生 JS，零依赖。
    数据接口（极简探针 Monitor hub，同源）：
      GET /api/me                          站点名 / 登录状态 / 历史保留天数
      GET /api/nodes                       节点列表与实时指标
@@ -8,7 +8,7 @@
      GET /api/themes/aurora-glass/config  站长在面板保存的主题设置
    所有服务端字符串一律用 textContent 渲染，不拼 innerHTML。 */
 const SHORT = "aurora-glass";
-const DEFAULTS = { color_mode: "auto", accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, show_latency: true, footer: "" };
+const DEFAULTS = { color_mode: "auto", accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, footer: "" };
 let globeApi = null;
 const params = new URLSearchParams(location.search);
 const DEMO = params.get("demo") === "1";
@@ -16,7 +16,7 @@ const DEMO = params.get("demo") === "1";
 const state = {
   config: { ...DEFAULTS }, me: null, nodes: null, error: null,
   search: "", status: "all", sort: localStorage.getItem(SHORT + ":sort") || "default",
-  group: null, latency: new Map(), latencyAt: 0, latencyBusy: false,
+  group: null,
   detailId: null, detailHours: 6, connected: false,
 };
 const $ = (id) => document.getElementById(id);
@@ -111,10 +111,6 @@ const trafficBase = (n) => (n.traffic_base === 1000 ? 1000 : 1024);
 const monthUsed = (n) => num(n.month_used) ?? ((num(n.month_rx) || 0) + (num(n.month_tx) || 0));
 const totalTraffic = (n) => (num(n.total_rx) ?? num(n.metrics?.total_rx) ?? 0) + (num(n.total_tx) ?? num(n.metrics?.total_tx) ?? 0);
 const dayTraffic = (n) => (num(n.day_rx) || 0) + (num(n.day_tx) || 0);
-const avgLatency = (id) => {
-  const rows = (state.latency.get(String(id)) || []).filter((r) => num(r.latest) != null);
-  return rows.length ? rows.reduce((s, r) => s + r.latest, 0) / rows.length : null;
-};
 
 /* ---------- 接口 ---------- */
 class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -143,7 +139,7 @@ async function loadConfig() {
   } catch { /* 配置读不到就用默认值，不打扰访客 */ }
 }
 async function loadMe() {
-  if (DEMO) { state.me = { site_name: "极光演示站", authed: false, public_page: true, history_days: 30 }; return; }
+  if (DEMO) { state.me = { site_name: "My World 演示站", authed: false, public_page: true, history_days: 30 }; return; }
   try { state.me = await api("/api/me"); } catch { state.me = null; }
 }
 
@@ -235,7 +231,6 @@ function visibleNodes() {
     disk: (a, b) => (pct(m(b)?.disk_used, m(b)?.disk_total) ?? -1) - (pct(m(a)?.disk_used, m(a)?.disk_total) ?? -1),
     traffic: (a, b) => monthUsed(b) - monthUsed(a),
     rate: (a, b) => ((m(b)?.net_rx || 0) + (m(b)?.net_tx || 0)) - ((m(a)?.net_rx || 0) + (m(a)?.net_tx || 0)),
-    latency: (a, b) => (avgLatency(a.id) ?? Infinity) - (avgLatency(b.id) ?? Infinity),
     expiry: (a, b) => (num(a.expires_in) ?? Infinity) - (num(b.expires_in) ?? Infinity),
   };
   if (by[state.sort]) nodes = nodes.slice().sort(by[state.sort]);
@@ -301,19 +296,6 @@ function nodeCard(n) {
     grid.append(kv("状态", n.online ? "等待首次上报" : offlineLabel(n)), kv("本月", bytes(monthUsed(n), trafficBase(n))));
   }
   card.append(grid);
-
-  const lat = state.latency.get(String(n.id)) || [];
-  if (state.config.show_latency && lat.length) {
-    const row = el("div", "lat-row");
-    for (const r of lat.slice(0, 3)) {
-      const chip = el("span", "lat");
-      chip.append(document.createTextNode(r.name + " "));
-      chip.append(el("b", "", num(r.latest) != null ? Math.round(r.latest) + " ms" : "超时"));
-      if (num(r.loss) > 0) chip.append(el("span", "loss", " 丢包 " + r.loss.toFixed(1) + "%"));
-      row.append(chip);
-    }
-    card.append(row);
-  }
 
   const foot = el("div", "card-foot");
   const cpuInfo = [str(n.cpu_name).replace(/\((R|TM)\)/gi, "").trim(), num(n.cpu_cores) ? n.cpu_cores + " 核" : ""].filter(Boolean).join(" · ");
@@ -547,8 +529,8 @@ function globeInitGl() {
     img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
     img.src = url;
   };
-  loadTex("/assets/earth-day.jpg?v=1.1.1", 0);
-  loadTex("/assets/earth-night.jpg?v=1.1.1", 1);
+  loadTex("/assets/earth-day.jpg?v=1.2.0", 0);
+  loadTex("/assets/earth-night.jpg?v=1.2.0", 1);
   gl.uniform1i(globe.uni.uDay, 0);
   gl.uniform1i(globe.uni.uNight, 1);
 }
@@ -885,42 +867,6 @@ function globeShowTip(p) {
   };
 })();
 
-/* ---------- 延迟（卡片）：读最近 1 小时 ping 记录 ---------- */
-function summarizePing(history) {
-  const ping = Array.isArray(history?.ping) ? history.ping : [];
-  const probes = history?.probes && typeof history.probes === "object" ? history.probes : {};
-  const loss = history?.loss && typeof history.loss === "object" ? history.loss : {};
-  const ids = [...new Set(ping.map((p) => String(p.task_id)))];
-  return ids.map((id) => {
-    const rows = ping.filter((p) => String(p.task_id) === id);
-    const last = rows[rows.length - 1];
-    const lossPct = num(loss[id]) != null ? loss[id] * 100
-      : rows.length ? rows.filter((r) => num(r.latency) == null).length / rows.length * 100 : 0;
-    return { id, name: str(probes[id]) || "探测 " + id, latest: num(last?.latency), loss: lossPct };
-  });
-}
-async function refreshLatency() {
-  if (!state.config.show_latency || !state.nodes || state.latencyBusy) return;
-  if (Date.now() - state.latencyAt < 55000) return;
-  state.latencyBusy = true;
-  state.latencyAt = Date.now();
-  try {
-    const targets = state.nodes.filter((n) => n.online).slice(0, 30);
-    let i = 0;
-    const worker = async () => {
-      while (i < targets.length) {
-        const n = targets[i++];
-        try {
-          const h = DEMO ? demoHistory(n, 1) : await api("/api/nodes/" + encodeURIComponent(n.id) + "/metrics?hours=1&points=60&series=ping");
-          state.latency.set(String(n.id), summarizePing(h));
-        } catch { /* 单个节点延迟读不到不影响列表 */ }
-      }
-    };
-    await Promise.all([worker(), worker(), worker(), worker()]);
-    render();
-  } finally { state.latencyBusy = false; }
-}
-
 /* ---------- 详情与 Canvas 曲线 ---------- */
 const PALETTE = ["#22d3ee", "#e879f9", "#34d399", "#fbbf24", "#818cf8", "#fb7185"];
 function historyWindows() {
@@ -1205,7 +1151,6 @@ function receive(list) {
   showError(null);
   setConn("ok", DEMO ? "演示数据" : "实时连接");
   render();
-  refreshLatency();
 }
 async function fetchNodes() {
   const started = epoch;
@@ -1293,6 +1238,7 @@ document.querySelectorAll("[data-status]").forEach((b) => {
     render();
   });
 });
+if (state.sort === "latency") state.sort = "default"; /* v1.2.0 起卡片不再显示延迟，旧排序记忆回落默认 */
 if ([...els.sort.options].some((o) => o.value === state.sort)) els.sort.value = state.sort;
 els.sort.addEventListener("change", () => {
   state.sort = els.sort.value;
@@ -1317,13 +1263,10 @@ document.addEventListener("keydown", (e) => {
     state.nodes = demoFleet();
     setConn("ok", "演示数据");
     render();
-    refreshLatency();
     setInterval(() => { if (!document.hidden) demoTick(); }, 2000);
-    setInterval(() => { state.latencyAt = 0; refreshLatency(); }, 60000);
     const openId = params.get("node");
     if (openId) openDetail(openId);
     return;
   }
   resume();
-  setInterval(() => { if (!document.hidden) refreshLatency(); }, 60000);
 })();

@@ -12,7 +12,7 @@
 /* 首帧前确定亮暗，避免闪烁：URL 参数 > 访客记忆 > 系统。站点默认在配置加载后再校正。 */
 (function(){try{var q=new URLSearchParams(location.search).get("mode");var saved=localStorage.getItem("aurora-glass:mode");var mode=q||saved||"auto";var dark=mode==="dark"||(mode!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.mode=dark?"dark":"light";document.documentElement.dataset.modePref=mode;}catch(e){}})();
 </script>
-<link rel="stylesheet" href="/assets/app.css?v=1.1.1">
+<link rel="stylesheet" href="/assets/app.css?v=1.2.0">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -80,8 +80,7 @@
         <option value="disk">磁盘占用</option>
         <option value="traffic">本月流量</option>
         <option value="rate">实时网速</option>
-        <option value="latency">延迟（低→高）</option>
-        <option value="expiry">到期时间</option>
+                <option value="expiry">到期时间</option>
       </select>
     </label>
   </section>
@@ -98,7 +97,7 @@
 
   <footer class="footer">
     <span id="footerText"></span>
-    <span>Powered by <a href="https://github.com/monitor-probe/monitor" rel="noopener noreferrer" target="_blank">Monitor</a> · Aurora Glass 主题</span>
+    <span>Powered by <a href="https://github.com/monitor-probe/monitor" rel="noopener noreferrer" target="_blank">Monitor</a> · My World · 液体玻璃我的地球 主题</span>
   </footer>
 </main>
 
@@ -115,6 +114,6 @@
   <div id="detailBody" class="detail-body"></div>
 </dialog>
 
-<script src="/assets/app.js?v=1.1.1" defer></script>
+<script src="/assets/app.js?v=1.2.0" defer></script>
 </body>
 </html>
