@@ -8,7 +8,7 @@
      GET /api/themes/aurora-glass/config  站长在面板保存的主题设置
    所有服务端字符串一律用 textContent 渲染，不拼 innerHTML。 */
 const SHORT = "aurora-glass";
-const DEFAULTS = { accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, footer: "" };
+const DEFAULTS = { color_mode: "auto", accent: "aurora", notice: "", show_globe: true, show_summary: true, show_price: true, footer: "" };
 const params = new URLSearchParams(location.search);
 const DEMO = params.get("demo") === "1";
 
@@ -22,7 +22,7 @@ const $ = (id) => document.getElementById(id);
 const els = {};
 ["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn",
  "hero","globePanel","globeStage","globeGl","globeOverlay","globeFallback","globeTip","globeStats",
- "summary","search","sort","groups","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
+ "summary","modeBtn","search","sort","groups","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "detail","detailTitle","detailSub","detailBody","detailClose"].forEach((id) => { els[id] = $(id); });
 
 /* ---------- 小工具 ---------- */
@@ -142,7 +142,32 @@ async function loadMe() {
   try { state.me = await api("/api/me"); } catch { state.me = null; }
 }
 
-/* 仅夜间配色：不跟随系统、不读旧模式配置与记忆，?mode=light 也保持夜间。 */
+/* ---------- 亮暗模式 ----------
+   夜间：深空夜色 + 深色液体玻璃 + 地球夜面灯光。
+   白天：全套明亮玻璃——天空蓝背景，面板/卡片/地球仪框内颜色
+   相应变亮与背景融为一体，地球昼面明亮渲染。
+   优先级：URL ?mode= > 手动切换记忆 > 站点设置 color_mode > 跟随系统。 */
+const systemLight = matchMedia("(prefers-color-scheme: light)");
+let modeChangeHook = null; /* 地球仪初始化后赋值：模式切换时刷新强调色与画面 */
+let modeOverride = ["light", "dark"].includes(params.get("mode")) ? params.get("mode") : null;
+function applyMode() {
+  const stored = localStorage.getItem(SHORT + ":mode");
+  const pref = modeOverride || (["light", "dark"].includes(stored) ? stored : null)
+    || (["light", "dark"].includes(state.config.color_mode) ? state.config.color_mode : "auto");
+  const light = pref === "light" || (pref === "auto" && systemLight.matches);
+  document.documentElement.dataset.mode = light ? "light" : "dark";
+  const label = light ? "切换到夜间配色" : "切换到白天明亮主题";
+  els.modeBtn.setAttribute("aria-label", label);
+  els.modeBtn.title = label;
+  els.modeBtn.setAttribute("aria-pressed", String(light));
+  if (modeChangeHook) modeChangeHook();
+}
+els.modeBtn.addEventListener("click", () => {
+  modeOverride = document.documentElement.dataset.mode === "light" ? "dark" : "light";
+  localStorage.setItem(SHORT + ":mode", modeOverride);
+  applyMode();
+});
+systemLight.addEventListener?.("change", applyMode);
 
 /* ---------- 渲染：总览 / 分组 / 卡片 ---------- */
 function setConn(kind, text) {
@@ -171,19 +196,59 @@ function renderSummary() {
   const day = nodes.reduce((s, n) => s + dayTraffic(n), 0);
   const total = nodes.reduce((s, n) => s + totalTraffic(n), 0);
   const busiest = online.slice().sort((a, b) => b.metrics.cpu - a.metrics.cpu)[0];
+  const avgCpu = online.length ? online.reduce((s, n) => s + n.metrics.cpu, 0) / online.length : null;
+  const diskNodes = online.filter((n) => n.metrics.disk_total > 0);
+  const diskUsed = diskNodes.reduce((s, n) => s + n.metrics.disk_used, 0);
+  const diskTotal = diskNodes.reduce((s, n) => s + n.metrics.disk_total, 0);
+  const diskPct = pct(diskUsed, diskTotal);
   const cards = [
-    ["节点", nodes.filter((n) => n.online).length + " / " + nodes.length, "在线 / 全部" + (nodes.some((n) => !n.online) ? " · 离线 " + nodes.filter((n) => !n.online).length : "")],
-    ["实时速率", "↓ " + rate(rx), "↑ " + rate(tx) + (busiest ? " · 最忙 " + str(busiest.name) + " CPU " + fmtPct(busiest.metrics.cpu) : "")],
-    ["本月流量", bytes(month), "今日 " + bytes(day)],
-    ["累计流量", bytes(total), "全部节点合计（1024 进制）"],
+    { k: "节点", v: nodes.filter((n) => n.online).length + " / " + nodes.length,
+      s: "在线 / 全部" + (nodes.some((n) => !n.online) ? " · 离线 " + nodes.filter((n) => !n.online).length : "") },
+    { k: "实时速率", rateVals: [rx, tx],
+      s: busiest ? "最忙 " + str(busiest.name) + " CPU " + fmtPct(busiest.metrics.cpu) : "暂无在线节点数据" },
+    { k: "平均 CPU", v: fmtPct(avgCpu), bar: avgCpu,
+      s: online.length ? "在线 " + online.length + " 台平均" + (busiest ? " · 最高 " + str(busiest.name) + " " + fmtPct(busiest.metrics.cpu) : "") : "暂无在线节点数据" },
+    { k: "硬盘", v: diskTotal > 0 ? bytes(diskUsed) : "—", bar: diskPct,
+      s: diskTotal > 0 ? "已用 / 共 " + bytes(diskTotal) + " · " + fmtPct(diskPct) : "暂无在线节点硬盘数据" },
+    { k: "本月流量", v: bytes(month), s: "今日 " + bytes(day) },
+    { k: "累计流量", v: bytes(total), s: "全部节点合计（1024 进制）" },
   ];
-  els.summary.replaceChildren(...cards.map(([k, v, s]) => {
+  els.summary.replaceChildren(...cards.map(({ k, v, s, bar, rateVals }) => {
     const c = el("div", "stat glass");
     const val = el("div", "v");
-    const m = /^(.*?)\s((?:KB|MB|GB|TB|PB|B)(?:\/s)?)$/.exec(v);
-    if (m) val.append(document.createTextNode(m[1] + " "), el("span", "unit", m[2]));
-    else val.textContent = v;
+    if (rateVals) {
+      /* 上下行同等字号、上下两行，都比标签/副信息大一截 */
+      val.classList.add("rate-v");
+      const dirs = [["↓", "rate-down", rateVals[0], "下行"], ["↑", "rate-up", rateVals[1], "上行"]];
+      for (const [arrow, cls, bytesPerSec, label] of dirs) {
+        const line = el("span", "rate-dir " + cls);
+        line.setAttribute("aria-label", label + " " + rate(bytesPerSec));
+        const m = /^(.*?)\s((?:KB|MB|GB|TB|PB|B)\/s)$/.exec(rate(bytesPerSec));
+        line.append(el("span", "rate-arrow", arrow));
+        if (m) line.append(document.createTextNode(m[1] + " "), el("span", "unit", m[2]));
+        else line.append(document.createTextNode(rate(bytesPerSec)));
+        val.append(line);
+      }
+    } else {
+      const m = /^(.*?)\s((?:KB|MB|GB|TB|PB|B)(?:\/s)?)$/.exec(v);
+      if (m) val.append(document.createTextNode(m[1] + " "), el("span", "unit", m[2]));
+      else val.textContent = v;
+    }
     c.append(el("div", "k", k), val, el("div", "s", s));
+    if (bar !== undefined) {
+      const track = el("div", "bar stat-bar");
+      track.setAttribute("role", "progressbar");
+      track.setAttribute("aria-label", k + "占用");
+      if (bar != null) {
+        track.setAttribute("aria-valuenow", String(Math.round(clamp(bar, 0, 100))));
+        track.setAttribute("aria-valuemin", "0");
+        track.setAttribute("aria-valuemax", "100");
+      }
+      const fill = el("i", bar != null && bar >= 90 ? "hot" : "");
+      fill.style.width = (bar == null ? 0 : clamp(bar, 0, 100)) + "%";
+      track.append(fill);
+      c.append(track);
+    }
     return c;
   }));
 }
@@ -300,6 +365,7 @@ function nodeCard(n) {
   return card;
 }
 function render() {
+  applyMode();
   document.documentElement.dataset.accent = ["aurora","emerald","violet","amber","rose"].includes(state.config.accent) ? state.config.accent : "aurora";
   const site = str(state.me?.site_name) || "Monitor";
   els.siteName.textContent = site;
@@ -369,7 +435,7 @@ const GLOBE_VERT = "attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.,1.)
 const GLOBE_FRAG = `
 precision highp float;
 uniform vec2 uCenter;uniform float uRadius;
-uniform float uLon;uniform float uTilt;uniform float uTime;uniform float uTex;
+uniform float uLon;uniform float uTilt;uniform float uTime;uniform float uTex;uniform float uLight;
 uniform sampler2D uDay;uniform sampler2D uNight;
 uniform vec3 uAccent;uniform vec3 uAccent2;
 vec3 rotX(vec3 v,float a){float c=cos(a),s=sin(a);return vec3(v.x,c*v.y-s*v.z,s*v.y+c*v.z);}
@@ -390,12 +456,13 @@ void main(){
   float r=length(d);
   if(r>1.26)discard;
   vec3 sun=normalize(vec3(-0.62,0.42,0.66));
-  vec3 atmo=mix(uAccent,vec3(0.30,0.62,1.0),0.5);
+  /* 白天大气辉光偏天蓝、更浓，在明亮面板上也立得住 */
+  vec3 atmo=mix(mix(uAccent,vec3(0.30,0.62,1.0),0.5),vec3(0.16,0.55,1.0),uLight*0.75);
   if(r>1.0){
     float t=(r-1.0)/0.26;
     float a=pow(1.0-t,2.6)*0.60;
     float sunSide=0.55+0.45*dot(normalize(d),normalize(sun.xy));
-    float alpha=a*sunSide*1.30;
+    float alpha=a*sunSide*mix(1.30,1.65,uLight);
     gl_FragColor=vec4(atmo*alpha,alpha);
     return;
   }
@@ -420,14 +487,21 @@ void main(){
   vec3 darkNight=day*vec3(0.040,0.070,0.150)+lights;
   vec3 darkCol=mix(darkNight,darkDay,dayAmt*0.94);
   darkCol=mix(darkCol,vec3(0.72,0.82,1.0),cloud*0.10*dayAmt);
-  vec3 col=darkCol;
+  /* 白天：昼面鲜明、背光面是柔和蓝灰（不发黑），云层洁白 */
+  vec3 lightDay=day*(0.55+0.45*lit)+spec*vec3(0.55,0.75,1.0);
+  vec3 lightNight=day*vec3(0.34,0.44,0.62)+lights*0.22;
+  vec3 lightCol=mix(lightNight,lightDay,dayAmt);
+  lightCol=mix(lightCol,vec3(1.0,1.0,1.0),cloud*(0.40+0.60*dayAmt));
+  vec3 col=mix(darkCol,lightCol,uLight);
   if(uTex<0.5){
-    col=mix(vec3(0.05,0.14,0.34),vec3(0.16,0.42,0.72),0.35+0.65*lit);
-    col=mix(col,vec3(0.10,0.22,0.48),0.6);
+    vec3 fb=mix(vec3(0.05,0.14,0.34),vec3(0.16,0.42,0.72),0.35+0.65*lit);
+    col=mix(mix(fb,vec3(0.10,0.22,0.48),0.6),
+            mix(vec3(0.45,0.68,0.92),vec3(0.25,0.55,0.88),0.35+0.65*lit),uLight);
   }
   float fres=pow(1.0-z,2.7);
-  col+=atmo*fres*(0.50+0.50*dayAmt)*1.30;
-  col+=mix(uAccent2,vec3(1.0,0.55,0.30),0.55)*smoothstep(0.30,0.0,abs(diff+0.02))*0.10;
+  col+=atmo*fres*(0.50+0.50*dayAmt)*mix(1.30,0.85,uLight);
+  col=mix(col,atmo*0.85,fres*0.34*uLight);
+  col+=mix(uAccent2,vec3(1.0,0.55,0.30),0.55)*smoothstep(0.30,0.0,abs(diff+0.02))*mix(0.10,0.04,uLight);
   gl_FragColor=vec4(col,1.0);
 }`;
 
@@ -484,7 +558,7 @@ function globeInitGl() {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   globe.gl = gl; globe.prog = prog;
   globe.uni = {};
-  for (const name of ["uCenter","uRadius","uLon","uTilt","uTime","uTex","uDay","uNight","uAccent","uAccent2"]) {
+  for (const name of ["uCenter","uRadius","uLon","uTilt","uTime","uTex","uLight","uDay","uNight","uAccent","uAccent2"]) {
     globe.uni[name] = gl.getUniformLocation(prog, name);
   }
   const loadTex = (url, unit) => {
@@ -514,8 +588,8 @@ function globeInitGl() {
     img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
     img.src = url;
   };
-  loadTex("/assets/earth-day.jpg?v=1.3.0", 0);
-  loadTex("/assets/earth-night.jpg?v=1.3.0", 1);
+  loadTex("/assets/earth-day.jpg?v=1.4.0", 0);
+  loadTex("/assets/earth-night.jpg?v=1.4.0", 1);
   gl.uniform1i(globe.uni.uDay, 0);
   gl.uniform1i(globe.uni.uNight, 1);
 }
@@ -570,6 +644,7 @@ function globeDrawGl(now) {
   gl.uniform1f(globe.uni.uTilt, globe.tilt);
   gl.uniform1f(globe.uni.uTime, globe.reduced.matches ? 0 : now / 1000);
   gl.uniform1f(globe.uni.uTex, globe.texReady >= 1 ? 1 : 0);
+  gl.uniform1f(globe.uni.uLight, document.documentElement.dataset.mode === "light" ? 1 : 0);
   gl.uniform3fv(globe.uni.uAccent, globe.accent);
   gl.uniform3fv(globe.uni.uAccent2, globe.accent2);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -634,12 +709,18 @@ function globeDrawOverlay(now) {
       }
       ctx.fillStyle = globe.accentCss(fade);
       ctx.beginPath(); ctx.arc(p.x, p.y, 4.4, 0, Math.PI * 2); ctx.fill();
+      if (document.documentElement.dataset.mode === "light") {
+        /* 白天昼面底色亮：光点加白圈描边保证清晰 */
+        ctx.strokeStyle = "rgba(255,255,255," + (0.95 * fade) + ")";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4.4, 0, Math.PI * 2); ctx.stroke();
+      }
       ctx.fillStyle = "rgba(255,255,255," + (0.95 * fade) + ")";
       ctx.beginPath(); ctx.arc(p.x, p.y, 2.1, 0, Math.PI * 2); ctx.fill();
     } else {
-      ctx.fillStyle = "rgba(139,147,173," + (0.9 * fade) + ")";
+      ctx.fillStyle = "rgba(120,132,155," + (0.95 * fade) + ")";
       ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(220,226,245," + (0.55 * fade) + ")";
+      ctx.strokeStyle = "rgba(255,255,255," + (0.75 * fade) + ")";
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.arc(p.x, p.y, 5.4, 0, Math.PI * 2); ctx.stroke();
     }
@@ -842,10 +923,17 @@ function globeShowTip(p) {
   globeAccentColors();
   globeInitGl();
   globeSyncFallback();
+  modeChangeHook = () => {
+    globeAccentColors();
+    if (globe.visible) globeDraw(performance.now());
+  };
 })();
 
 /* ---------- 详情与 Canvas 曲线 ---------- */
-const PALETTE = ["#22d3ee", "#e879f9", "#34d399", "#fbbf24", "#818cf8", "#fb7185"];
+/* 白天浅底上曲线色加深，保证对比度 */
+const palette = () => document.documentElement.dataset.mode === "light"
+  ? ["#0284c7", "#c026d3", "#059669", "#d97706", "#6366f1", "#e11d48"]
+  : ["#22d3ee", "#e879f9", "#34d399", "#fbbf24", "#818cf8", "#fb7185"];
 function historyWindows() {
   const days = clamp(Math.floor(num(state.me?.history_days) ?? 7), 1, 365);
   const whole = days * 24;
@@ -988,13 +1076,13 @@ async function loadDetailHistory(n) {
     const diskTotal = num(n.disk_total) || num(n.metrics?.disk_total) || 0;
     wrap.append(
       chartBox("CPU 与内存", [
-        { name: "CPU", color: PALETTE[0], points: rows.map((r) => ({ x: r.ts * 1000, y: num(r.cpu) })) },
-        { name: "内存", color: PALETTE[1], points: rows.map((r) => ({ x: r.ts * 1000, y: pct(r.mem_used, memTotal) })) },
-        { name: "磁盘", color: PALETTE[2], points: rows.map((r) => ({ x: r.ts * 1000, y: pct(r.disk_used, diskTotal) })) },
+        { name: "CPU", color: palette()[0], points: rows.map((r) => ({ x: r.ts * 1000, y: num(r.cpu) })) },
+        { name: "内存", color: palette()[1], points: rows.map((r) => ({ x: r.ts * 1000, y: pct(r.mem_used, memTotal) })) },
+        { name: "磁盘", color: palette()[2], points: rows.map((r) => ({ x: r.ts * 1000, y: pct(r.disk_used, diskTotal) })) },
       ], (v) => Math.round(v) + "%", 100),
       chartBox("网络速率", [
-        { name: "下行", color: PALETTE[0], points: rows.map((r) => ({ x: r.ts * 1000, y: num(r.net_rx) })) },
-        { name: "上行", color: PALETTE[3], points: rows.map((r) => ({ x: r.ts * 1000, y: num(r.net_tx) })) },
+        { name: "下行", color: palette()[0], points: rows.map((r) => ({ x: r.ts * 1000, y: num(r.net_rx) })) },
+        { name: "上行", color: palette()[3], points: rows.map((r) => ({ x: r.ts * 1000, y: num(r.net_tx) })) },
       ], (v) => bytes(v) + "/s"),
     );
     const ping = Array.isArray(h.ping) ? h.ping : [];
@@ -1007,7 +1095,7 @@ async function loadDetailHistory(n) {
         const last = mine[mine.length - 1];
         const lossPct = num(loss[id]) != null ? loss[id] * 100 : null;
         return {
-          name: str(probes[id]) || "探测 " + id, color: PALETTE[i % PALETTE.length],
+          name: str(probes[id]) || "探测 " + id, color: palette()[i % palette().length],
           suffix: (num(last?.latency) != null ? Math.round(last.latency) + " ms" : "超时") + (lossPct > 0 ? "，丢包 " + lossPct.toFixed(1) + "%" : ""),
           points: mine.map((p) => ({ x: p.ts * 1000, y: num(p.latency) })),
         };

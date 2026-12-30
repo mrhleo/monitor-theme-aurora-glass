@@ -6,6 +6,27 @@
       "type": "title"
     },
     {
+      "default": "auto",
+      "help": "白天为全套明亮玻璃，框内颜色与背景融为一体",
+      "key": "color_mode",
+      "label": "默认配色",
+      "options": [
+        {
+          "label": "跟随系统",
+          "value": "auto"
+        },
+        {
+          "label": "白天明亮",
+          "value": "light"
+        },
+        {
+          "label": "夜间",
+          "value": "dark"
+        }
+      ],
+      "type": "select"
+    },
+    {
       "default": "aurora",
       "help": "背景光晕与进度条的主色调",
       "key": "accent",
@@ -54,7 +75,7 @@
     },
     {
       "default": true,
-      "help": "节点列表上方的在线数、实时速率与流量统计",
+      "help": "节点列表上方的在线数、速率、平均 CPU、硬盘与流量统计",
       "key": "show_summary",
       "label": "显示总览",
       "type": "boolean"
@@ -74,9 +95,9 @@
       "type": "string"
     }
   ],
-  "description": "液体玻璃拟态主题：真实 3D 地球仪节点分布、夜间配色、毛玻璃卡片、实时指标与历史曲线。（原 Aurora Glass · 极光玻璃更名）",
+  "description": "液体玻璃拟态主题：真实 3D 地球仪节点分布、夜间/白天明亮双模式、毛玻璃卡片、实时指标与历史曲线。（原 Aurora Glass · 极光玻璃更名）",
   "name": "My World · 液体玻璃我的地球",
   "short": "aurora-glass",
   "url": "https://github.com/mrhleo/monitor-theme-aurora-glass",
-  "version": "1.3.0"
+  "version": "1.4.0"
 }
