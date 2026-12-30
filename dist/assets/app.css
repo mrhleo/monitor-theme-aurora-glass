@@ -85,7 +85,7 @@ html[data-mode="light"] .mode-btn .icon-moon{display:block}
 .stat-bar{margin-top:11px;height:8px;position:relative;z-index:1}
 .stat .k{font-size:14px;font-weight:650;color:var(--muted);letter-spacing:.08em}
 .stat .v{font-size:clamp(26px,2.6vw,36px);font-weight:750;font-variant-numeric:tabular-nums;line-height:1.18;margin-top:6px;overflow-wrap:anywhere}
-.stat .s{font-size:13.5px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:4px}
+.stat .s{font-size:13.5px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:4px;white-space:pre-line}
 .stat .v .unit{font-size:.55em;color:var(--muted);font-weight:600}
 /* 实时速率：下行/上行同等字号上下两行，都比标签与副信息大一截 */
 .stat .v.rate-v{display:grid;gap:1px;font-size:clamp(25px,2.1vw,32px);line-height:1.16}
@@ -146,7 +146,7 @@ html[data-mode="light"] .mode-btn .icon-moon{display:block}
 .globe-fallback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;filter:brightness(1.34) saturate(1.16);
   background-image:radial-gradient(circle at 35% 32%,rgba(255,255,255,.20),transparent 46%),
     radial-gradient(circle at 50% 50%,transparent 54%,rgba(2,8,32,.58) 100%),
-    url("/assets/earth-day.jpg?v=1.6.0");
+    url("/assets/earth-day.jpg?v=1.6.1");
   background-size:100% 100%,100% 100%,200% 100%;background-repeat:no-repeat,no-repeat,repeat-x;
   box-shadow:inset -42px -18px 70px rgba(2,8,32,.72),inset 18px 12px 46px rgba(255,255,255,.20),
     0 0 64px color-mix(in srgb,var(--accent) 55%,transparent)}
@@ -372,7 +372,7 @@ html[data-mode="light"] .globe-panel::before{
 html[data-mode="light"] .globe-fallback{filter:brightness(1.30) saturate(1.14);
   background-image:radial-gradient(circle at 35% 32%,rgba(255,255,255,.35),transparent 46%),
     radial-gradient(circle at 50% 50%,transparent 58%,rgba(30,90,150,.38) 100%),
-    url("/assets/earth-day.jpg?v=1.6.0");
+    url("/assets/earth-day.jpg?v=1.6.1");
   box-shadow:inset -42px -18px 70px rgba(30,90,150,.42),inset 18px 12px 46px rgba(255,255,255,.35),
     0 18px 48px rgba(46,104,168,.40),0 0 64px rgba(56,189,248,.55)}
 html[data-mode="light"] .globe-tip{box-shadow:0 12px 30px rgba(46,104,168,.35)}
