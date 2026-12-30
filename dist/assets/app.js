@@ -15,14 +15,14 @@ const DEMO = params.get("demo") === "1";
 const state = {
   config: { ...DEFAULTS }, me: null, nodes: null, error: null,
   search: "", status: "all", sort: localStorage.getItem(SHORT + ":sort") || "default",
-  group: null,
+  group: null, continent: null,
   detailId: null, detailHours: 6, connected: false,
 };
 const $ = (id) => document.getElementById(id);
 const els = {};
 ["siteName","siteSub","connBadge","connText","demoBanner","notice","errorBar","errorText","retryBtn",
  "hero","globePanel","globeStage","globeGl","globeOverlay","globeFallback","globeTip","globeStats",
- "summary","modeBtn","search","sort","groups","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
+ "summary","modeBtn","search","sort","filterRow","groups","continents","resultMeta","grid","empty","emptyTitle","emptyText","footerText",
  "detail","detailTitle","detailSub","detailBody","detailClose"].forEach((id) => { els[id] = $(id); });
 
 /* ---------- 小工具 ---------- */
@@ -74,6 +74,27 @@ function countryLabel(code) {
   let name = "";
   try { name = regionNames ? regionNames.of(code) : ""; } catch { name = ""; }
   return name && name !== code ? name + " · " + code : code;
+}
+/* 大洲筛选：固定五大洲顺序；映射覆盖地球仪坐标表全部 132 个国家/地区代码。
+   跨洲归属按常用地理口径取一：RU→欧洲，TR/GE/AM/AZ/CY→亚洲，
+   EG→非洲，ID→亚洲，GL→美洲。未知代码不归任何大洲。 */
+const CONTINENTS = ["欧洲", "亚洲", "美洲", "非洲", "大洋洲"];
+const CONTINENT_OF = (() => {
+  const byContinent = {
+    "欧洲": "GB IE FR DE NL BE LU CH AT IT ES PT SE NO FI DK IS PL CZ SK HU RO BG GR HR RS BA SI EE LV LT UA BY MD RU MT AL MK ME",
+    "亚洲": "CN HK TW JP KR KP MN SG MY TH VN PH ID MM KH LA BN IN PK BD LK NP AF KZ UZ IR IQ TR SA AE QA KW OM IL JO LB SY YE GE AM AZ CY",
+    "美洲": "US CA MX BR AR CL CO PE VE EC BO PY UY GT CR PA CU DO PR JM TT BS GL",
+    "非洲": "ZA EG NG KE ET GH MA DZ TN AO TZ UG MZ ZM SN CI CM MU MG RW BW NA LY SD",
+    "大洋洲": "AU NZ FJ PG",
+  };
+  const map = new Map();
+  for (const continent of CONTINENTS) {
+    for (const code of byContinent[continent].split(" ")) map.set(code, continent);
+  }
+  return map;
+})();
+function continentOf(node) {
+  return CONTINENT_OF.get(str(node?.country).toUpperCase()) || null;
 }
 function expiryLabel(node) {
   let days = node.expires_in !== undefined ? node.expires_in : null;
@@ -180,15 +201,18 @@ function showError(message) {
   els.errorBar.hidden = !message;
   if (message) els.errorText.textContent = message;
 }
-function groupNodes(nodes) {
-  if (state.group === null) return nodes;
-  return nodes.filter((n) => str(n.group) === state.group);
+/* 分组与大洲筛选的共同作用域：卡片、总览 6 框、地球仪光点都以此为准 */
+function scopedNodes(nodes) {
+  let out = nodes;
+  if (state.group !== null) out = out.filter((n) => str(n.group) === state.group);
+  if (state.continent !== null) out = out.filter((n) => continentOf(n) === state.continent);
+  return out;
 }
 function renderSummary() {
   const show = state.config.show_summary && state.nodes;
   els.summary.hidden = !show;
   if (!show) return;
-  const nodes = groupNodes(state.nodes);
+  const nodes = scopedNodes(state.nodes);
   const online = nodes.filter((n) => n.online && n.metrics);
   const rx = online.reduce((s, n) => s + n.metrics.net_rx, 0);
   const tx = online.reduce((s, n) => s + n.metrics.net_tx, 0);
@@ -252,29 +276,61 @@ function renderSummary() {
     return c;
   }));
 }
-function renderGroups() {
+function renderFilters() {
   const nodes = state.nodes || [];
+  /* 左：用户在 Monitor 后台自设的分组，只读节点 group 字段，与右侧大洲无关 */
   const groups = [...new Set(nodes.map((n) => str(n.group)).filter(Boolean))];
   const hasUngrouped = nodes.some((n) => !str(n.group));
   els.groups.hidden = groups.length === 0;
-  if (!groups.length) { state.group = null; return; }
-  const items = [{ value: null, label: "全部" }, ...groups.map((g) => ({ value: g, label: g }))];
-  if (hasUngrouped) items.push({ value: "", label: "未分组" });
-  if (!items.some((i) => i.value === state.group)) state.group = null;
-  els.groups.replaceChildren(...items.map((i) => {
-    const b = el("button", "chip" + (state.group === i.value ? " is-on" : ""), i.label);
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(state.group === i.value));
-    b.addEventListener("click", () => { state.group = i.value; render(); });
-    return b;
-  }));
+  if (!groups.length) state.group = null;
+  else {
+    const items = [{ value: null, label: "全部" }, ...groups.map((g) => ({ value: g, label: g }))];
+    if (hasUngrouped) items.push({ value: "", label: "未分组" });
+    if (!items.some((i) => i.value === state.group)) state.group = null;
+    els.groups.replaceChildren(...items.map((i) => {
+      const b = el("button", "chip" + (state.group === i.value ? " is-on" : ""), i.label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(state.group === i.value));
+      b.addEventListener("click", () => { state.group = i.value; render(); });
+      return b;
+    }));
+  }
+  /* 右：大洲（靠右对齐）。显示与台数基于全部节点，不随当前筛选增减；
+     某大洲下没有机器就不显示该大洲。 */
+  const counts = new Map(CONTINENTS.map((c) => [c, 0]));
+  for (const n of nodes) {
+    const c = continentOf(n);
+    if (c) counts.set(c, counts.get(c) + 1);
+  }
+  const present = CONTINENTS.filter((c) => counts.get(c) > 0);
+  els.continents.hidden = present.length === 0;
+  if (!present.length || (state.continent !== null && !present.includes(state.continent))) state.continent = null;
+  if (present.length) {
+    const items = [{ value: null, label: "全部地区", count: nodes.length },
+      ...present.map((c) => ({ value: c, label: c, count: counts.get(c) }))];
+    els.continents.replaceChildren(...items.map((i) => {
+      const on = state.continent === i.value;
+      const b = el("button", "chip continent-chip" + (on ? " is-on" : ""));
+      b.type = "button";
+      b.dataset.continent = i.value || "all";
+      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-label", i.value ? "筛选" + i.label + "节点，共 " + i.count + " 台" : "显示全部地区节点，共 " + i.count + " 台");
+      const mark = el("span", "geo-mark");
+      mark.setAttribute("aria-hidden", "true");
+      b.append(mark, el("span", "", i.label), el("span", "chip-count", i.count));
+      /* 再次点已选大洲取消筛选；「全部地区」同样取消 */
+      b.addEventListener("click", () => { state.continent = on && i.value !== null ? null : i.value; render(); });
+      return b;
+    }));
+  }
+  els.filterRow.hidden = els.groups.hidden && els.continents.hidden;
 }
 function visibleNodes() {
-  let nodes = groupNodes(state.nodes || []);
+  let nodes = scopedNodes(state.nodes || []);
   if (state.status === "online") nodes = nodes.filter((n) => n.online);
   if (state.status === "offline") nodes = nodes.filter((n) => !n.online);
   const q = state.search.trim().toLowerCase();
-  if (q) nodes = nodes.filter((n) => [n.name, n.group, n.country, countryLabel(n.country), n.os, n.arch, n.virt, n.public_remark]
+  if (q) nodes = nodes.filter((n) => [n.name, n.group, n.country, countryLabel(n.country), continentOf(n), n.os, n.arch, n.virt, n.public_remark]
     .map(str).join(" ").toLowerCase().includes(q));
   const m = (n) => n.metrics;
   const by = {
@@ -377,7 +433,7 @@ function render() {
   els.footerText.textContent = str(state.config.footer);
   els.footerText.hidden = !str(state.config.footer);
 
-  renderGroups();
+  renderFilters();
   renderSummary();
   renderGlobePanel();
   if (!state.nodes) {
@@ -390,11 +446,12 @@ function render() {
   els.grid.replaceChildren(...nodes.map(nodeCard));
   if (focusedId) els.grid.querySelector('[data-node-id="' + CSS.escape(focusedId) + '"]')?.focus({ preventScroll: true });
   els.resultMeta.textContent = "共 " + state.nodes.length + " 台 · 当前显示 " + nodes.length + " 台"
-    + (state.group === null ? "" : " · 分组「" + (state.group || "未分组") + "」");
+    + (state.group === null ? "" : " · 分组「" + (state.group || "未分组") + "」")
+    + (state.continent === null ? "" : " · 地区「" + state.continent + "」");
   els.empty.hidden = nodes.length > 0;
   if (!nodes.length) {
     if (!state.nodes.length) { els.emptyTitle.textContent = "暂无节点"; els.emptyText.textContent = "Hub 还没有可公开显示的节点。登录后台添加节点后，这里会自动出现。"; }
-    else { els.emptyTitle.textContent = "没有符合条件的节点"; els.emptyText.textContent = "换个关键词，或清除状态 / 分组筛选再试。"; }
+    else { els.emptyTitle.textContent = "没有符合条件的节点"; els.emptyText.textContent = "换个关键词，或清除状态 / 分组 / 大洲筛选再试。"; }
   }
 }
 
@@ -451,6 +508,10 @@ float fbm(vec3 p){
   for(int i=0;i<3;i++){v+=a*noise(p);p=p*2.15+vec3(11.3);a*=.5;}
   return v;
 }
+vec3 saturateColor(vec3 c,float amt){
+  float l=dot(c,vec3(0.2126,0.7152,0.0722));
+  return mix(vec3(l),c,amt);
+}
 void main(){
   vec2 d=(gl_FragCoord.xy-uCenter)/uRadius;
   float r=length(d);
@@ -472,7 +533,8 @@ void main(){
   float lon=atan(g.x,g.z);
   float lat=asin(clamp(g.y,-1.0,1.0));
   vec2 tuv=vec2((lon+3.14159265)/6.2831853,0.5+lat/3.14159265);
-  vec3 day=pow(texture2D(uDay,tuv).rgb,vec3(0.92))*1.07;
+  /* v1.5.0 双主题提亮：昼面贴图曝光 + gamma + 饱和度微调，海洋大陆更鲜明 */
+  vec3 day=saturateColor(pow(texture2D(uDay,tuv).rgb,vec3(0.88))*1.16,1.12);
   vec3 night=texture2D(uNight,tuv).rgb;
   float diff=dot(n,sun);
   float dayAmt=smoothstep(-0.06,0.42,diff);
@@ -482,21 +544,25 @@ void main(){
   float spec=pow(max(dot(n,hv),0.0),48.0)*ocean;
   float cloud=smoothstep(0.54,0.80,fbm(g*3.6+vec3(uTime*0.008,0.0,uTime*0.003)))*0.22;
   float warm=clamp(night.r*1.25-night.b,0.0,1.0);
-  vec3 lights=warm*warm*vec3(2.7,2.05,1.20)+night*vec3(0.30,0.38,0.52);
-  vec3 darkDay=day*vec3(0.42,0.52,0.80)*(0.22+0.78*lit)+spec*vec3(0.30,0.50,0.90);
-  vec3 darkNight=day*vec3(0.040,0.070,0.150)+lights;
-  vec3 darkCol=mix(darkNight,darkDay,dayAmt*0.94);
-  darkCol=mix(darkCol,vec3(0.72,0.82,1.0),cloud*0.10*dayAmt);
-  /* 白天：昼面鲜明、背光面是柔和蓝灰（不发黑），云层洁白 */
-  vec3 lightDay=day*(0.55+0.45*lit)+spec*vec3(0.55,0.75,1.0);
-  vec3 lightNight=day*vec3(0.34,0.44,0.62)+lights*0.22;
+  vec3 lights=warm*warm*vec3(2.95,2.25,1.32)+night*vec3(0.34,0.43,0.58);
+  /* 夜间昼面提亮约四分之一，夜面底色与城市灯光同步加强不被冲淡 */
+  vec3 darkDay=day*vec3(0.52,0.62,0.90)*(0.26+0.80*lit)+spec*vec3(0.38,0.60,1.0);
+  vec3 darkNight=day*vec3(0.065,0.10,0.19)+lights;
+  vec3 darkCol=mix(darkNight,darkDay,dayAmt*0.96);
+  darkCol=mix(darkCol,vec3(0.78,0.87,1.0),cloud*0.13*dayAmt);
+  /* 白天：昼面更明亮通透、背光面柔和蓝灰（不发黑），云层洁白；
+     高光软压缩避免冰盖过曝糊成一片 */
+  vec3 lightDay=day*(0.68+0.42*lit)+spec*vec3(0.62,0.82,1.0);
+  vec3 lightNight=day*vec3(0.42,0.53,0.72)+lights*0.26;
   vec3 lightCol=mix(lightNight,lightDay,dayAmt);
   lightCol=mix(lightCol,vec3(1.0,1.0,1.0),cloud*(0.40+0.60*dayAmt));
+  float lightLum=dot(lightCol,vec3(0.2126,0.7152,0.0722));
+  lightCol=mix(lightCol,lightCol*0.92+vec3(0.04,0.06,0.08),smoothstep(0.82,1.14,lightLum));
   vec3 col=mix(darkCol,lightCol,uLight);
   if(uTex<0.5){
-    vec3 fb=mix(vec3(0.05,0.14,0.34),vec3(0.16,0.42,0.72),0.35+0.65*lit);
-    col=mix(mix(fb,vec3(0.10,0.22,0.48),0.6),
-            mix(vec3(0.45,0.68,0.92),vec3(0.25,0.55,0.88),0.35+0.65*lit),uLight);
+    vec3 fb=mix(vec3(0.07,0.19,0.43),vec3(0.22,0.52,0.84),0.35+0.65*lit);
+    col=mix(mix(fb,vec3(0.14,0.30,0.60),0.6),
+            mix(vec3(0.56,0.76,0.97),vec3(0.34,0.64,0.94),0.35+0.65*lit),uLight);
   }
   float fres=pow(1.0-z,2.7);
   col+=atmo*fres*(0.50+0.50*dayAmt)*mix(1.30,0.85,uLight);
@@ -588,8 +654,8 @@ function globeInitGl() {
     img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
     img.src = url;
   };
-  loadTex("/assets/earth-day.jpg?v=1.4.0", 0);
-  loadTex("/assets/earth-night.jpg?v=1.4.0", 1);
+  loadTex("/assets/earth-day.jpg?v=1.5.0", 0);
+  loadTex("/assets/earth-night.jpg?v=1.5.0", 1);
   gl.uniform1i(globe.uni.uDay, 0);
   gl.uniform1i(globe.uni.uNight, 1);
 }
@@ -763,7 +829,7 @@ function globeStop() {
 }
 
 function globeUpdateData() {
-  const nodes = groupNodes(state.nodes || []);
+  const nodes = scopedNodes(state.nodes || []);
   const perCountry = new Map();
   const markers = [];
   let unplaced = 0;
@@ -783,7 +849,7 @@ function globeUpdateData() {
   globe.markers = markers;
   const online = nodes.filter((n) => n.online).length;
   const countries = perCountry.size;
-  const sig = [nodes.length, online, countries, unplaced, state.group].join("|");
+  const sig = [nodes.length, online, countries, unplaced, state.group, state.continent].join("|");
   if (sig !== globe.statsSig) {
     globe.statsSig = sig;
     const parts = [];
@@ -1160,12 +1226,12 @@ function demoNode(id, name, country, group, os, cores, memGiB, diskGiB, seed, ex
 }
 function demoFleet() {
   const list = [
-    demoNode(1, "东京 · 极光一号", "JP", "亚洲", "Debian 12", 4, 8, 120, 1, { price: 68, public_remark: "主力节点 · 演示" }),
-    demoNode(2, "新加坡 · 海峡", "SG", "亚洲", "Ubuntu 24.04", 2, 4, 80, 2, { price: 45, traffic_limit: 1024 * GiB }),
-    demoNode(3, "法兰克福 · 莱茵", "DE", "欧洲", "Debian 12", 8, 16, 240, 3, { price: 12, currency: "EUR", billing_cycle: "yearly" }),
-    demoNode(4, "洛杉矶 · 太平洋", "US", "美洲", "Rocky Linux 9", 4, 8, 160, 4, { price: 9.9, currency: "USD", expires_in: 5 }),
-    demoNode(5, "香港 · 维港", "HK", "亚洲", "Alpine Linux", 1, 2, 40, 5, { price: 88 }),
-    demoNode(6, "伦敦 · 泰晤士（离线示例）", "GB", "欧洲", "Ubuntu 22.04", 2, 4, 60, 6,
+    demoNode(1, "东京 · 极光一号", "JP", "主力节点", "Debian 12", 4, 8, 120, 1, { price: 68, public_remark: "演示备注 · 重要业务" }),
+    demoNode(2, "新加坡 · 海峡", "SG", "备用线路", "Ubuntu 24.04", 2, 4, 80, 2, { price: 45, traffic_limit: 1024 * GiB }),
+    demoNode(3, "法兰克福 · 莱茵", "DE", "主力节点", "Debian 12", 8, 16, 240, 3, { price: 12, currency: "EUR", billing_cycle: "yearly" }),
+    demoNode(4, "洛杉矶 · 太平洋", "US", "主力节点", "Rocky Linux 9", 4, 8, 160, 4, { price: 9.9, currency: "USD", expires_in: 5 }),
+    demoNode(5, "香港 · 维港", "HK", "备用线路", "Alpine Linux", 1, 2, 40, 5, { price: 88 }),
+    demoNode(6, "伦敦 · 泰晤士（离线示例）", "GB", "演示分组", "Ubuntu 22.04", 2, 4, 60, 6,
       { online: false, metrics: null, last_seen_ago: 5400, price: 6, currency: "GBP" }),
   ];
   return list;

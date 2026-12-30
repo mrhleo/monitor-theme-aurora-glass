@@ -10,7 +10,7 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
 <title>Monitor</title>
 <link rel="icon" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/app.css?v=1.4.0">
+<link rel="stylesheet" href="/assets/app.css?v=1.5.0">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grain"></span></div>
@@ -84,7 +84,10 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
     </label>
   </section>
 
-  <nav id="groups" class="groups" aria-label="节点分组" hidden></nav>
+  <div id="filterRow" class="filter-row" hidden>
+    <nav id="groups" class="groups" aria-label="节点分组" hidden></nav>
+    <nav id="continents" class="continents" aria-label="大洲筛选" hidden></nav>
+  </div>
 
   <p id="resultMeta" class="result-meta" role="status"></p>
   <section id="grid" class="grid" aria-label="节点列表" aria-live="off"></section>
@@ -113,6 +116,6 @@ try{var m=new URLSearchParams(location.search).get("mode")||localStorage.getItem
   <div id="detailBody" class="detail-body"></div>
 </dialog>
 
-<script src="/assets/app.js?v=1.4.0" defer></script>
+<script src="/assets/app.js?v=1.5.0" defer></script>
 </body>
 </html>
