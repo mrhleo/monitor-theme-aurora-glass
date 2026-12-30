@@ -68,10 +68,27 @@
     },
     {
       "default": true,
-      "help": "首页 3D 地球仪，节点按国家位置落点，可拖拽旋转",
+      "help": "首页全球节点板块（立体地球仪 / 平面世界地图），节点按国家位置落点",
       "key": "show_globe",
       "label": "显示地球仪",
       "type": "boolean"
+    },
+    {
+      "default": "globe",
+      "help": "访客在面板上切换后以访客选择为准并记忆",
+      "key": "globe_view",
+      "label": "节点默认展示",
+      "options": [
+        {
+          "label": "立体展示",
+          "value": "globe"
+        },
+        {
+          "label": "平面展示",
+          "value": "flat"
+        }
+      ],
+      "type": "select"
     },
     {
       "default": true,
@@ -95,9 +112,9 @@
       "type": "string"
     }
   ],
-  "description": "液体玻璃拟态主题：真实 3D 地球仪节点分布、夜间/白天明亮双模式、毛玻璃卡片、实时指标与历史曲线。（原 Aurora Glass · 极光玻璃更名）",
+  "description": "液体玻璃拟态主题：真实 3D 地球仪与平面世界地图双展示、夜间/白天明亮双模式、毛玻璃卡片、实时指标与历史曲线。（原 Aurora Glass · 极光玻璃更名）",
   "name": "My World · 液体玻璃我的地球",
   "short": "aurora-glass",
   "url": "https://github.com/mrhleo/monitor-theme-aurora-glass",
-  "version": "1.5.0"
+  "version": "1.6.0"
 }
