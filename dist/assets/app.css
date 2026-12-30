@@ -146,7 +146,7 @@ html[data-mode="light"] .mode-btn .icon-moon{display:block}
 .globe-fallback{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;filter:brightness(1.34) saturate(1.16);
   background-image:radial-gradient(circle at 35% 32%,rgba(255,255,255,.20),transparent 46%),
     radial-gradient(circle at 50% 50%,transparent 54%,rgba(2,8,32,.58) 100%),
-    url("/assets/earth-day.jpg?v=1.6.1");
+    url("/assets/earth-day.jpg?v=1.6.2");
   background-size:100% 100%,100% 100%,200% 100%;background-repeat:no-repeat,no-repeat,repeat-x;
   box-shadow:inset -42px -18px 70px rgba(2,8,32,.72),inset 18px 12px 46px rgba(255,255,255,.20),
     0 0 64px color-mix(in srgb,var(--accent) 55%,transparent)}
@@ -372,7 +372,7 @@ html[data-mode="light"] .globe-panel::before{
 html[data-mode="light"] .globe-fallback{filter:brightness(1.30) saturate(1.14);
   background-image:radial-gradient(circle at 35% 32%,rgba(255,255,255,.35),transparent 46%),
     radial-gradient(circle at 50% 50%,transparent 58%,rgba(30,90,150,.38) 100%),
-    url("/assets/earth-day.jpg?v=1.6.1");
+    url("/assets/earth-day.jpg?v=1.6.2");
   box-shadow:inset -42px -18px 70px rgba(30,90,150,.42),inset 18px 12px 46px rgba(255,255,255,.35),
     0 18px 48px rgba(46,104,168,.40),0 0 64px rgba(56,189,248,.55)}
 html[data-mode="light"] .globe-tip{box-shadow:0 12px 30px rgba(46,104,168,.35)}

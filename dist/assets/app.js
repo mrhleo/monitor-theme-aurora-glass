@@ -226,9 +226,9 @@ function renderSummary() {
   const diskTotal = diskNodes.reduce((s, n) => s + n.metrics.disk_total, 0);
   const diskPct = pct(diskUsed, diskTotal);
   const cards = [
-    { k: "节点", v: nodes.filter((n) => n.online).length + " / " + nodes.length,
+    { k: "节点情况", v: nodes.filter((n) => n.online).length + " / " + nodes.length,
       s: "在线 / 全部" + (nodes.some((n) => !n.online) ? " · 离线 " + nodes.filter((n) => !n.online).length : "") },
-    { k: "硬盘", v: diskTotal > 0 ? bytes(diskUsed) : "—", bar: diskPct,
+    { k: "硬盘容量", v: diskTotal > 0 ? bytes(diskUsed) : "—", bar: diskPct,
       s: diskTotal > 0 ? "已用 / 共 " + bytes(diskTotal) + " · " + fmtPct(diskPct) : "暂无在线节点硬盘数据" },
     { k: "CPU 使用率", v: fmtPct(avgCpu), bar: avgCpu,
       s: online.length ? "在线 " + online.length + " 台设备 CPU 平均" + (busiest ? "\n最高使用率 " + fmtPct(busiest.metrics.cpu) + " · " + str(busiest.name) : "") : "暂无在线节点数据" },
@@ -533,7 +533,7 @@ void main(){
   float lon=atan(g.x,g.z);
   float lat=asin(clamp(g.y,-1.0,1.0));
   vec2 tuv=vec2((lon+3.14159265)/6.2831853,0.5+lat/3.14159265);
-  /* v1.6.1 再提亮：昼面贴图曝光 + gamma + 饱和度，夜间约达旧白天亮度、白天再亮一档 */
+  /* v1.6.2 再提亮：昼面贴图曝光 + gamma + 饱和度，夜间约达旧白天亮度、白天再亮一档 */
   vec3 day=saturateColor(pow(texture2D(uDay,tuv).rgb,vec3(0.84))*1.24,1.14);
   vec3 night=texture2D(uNight,tuv).rgb;
   float diff=dot(n,sun);
@@ -641,7 +641,7 @@ function loadFlatMask() {
       if (globe.visible && globe.view === "flat") globeDraw(performance.now());
     } catch { /* 掩膜生成失败时平面图只画海洋与经纬线，不拖垮页面 */ }
   };
-  img.src = "/assets/earth-day.jpg?v=1.6.1";
+  img.src = "/assets/earth-day.jpg?v=1.6.2";
 }
 function flatLandLayer(wPx, hPx, painter) {
   /* 把陆地掩膜（纬度 84°..-84° 裁切）着色成一张与地图同尺寸的图层 */
@@ -831,8 +831,8 @@ function globeInitGl() {
     img.onerror = () => { if (unit === 0) { globe.fallback = true; globeSyncFallback(); } };
     img.src = url;
   };
-  loadTex("/assets/earth-day.jpg?v=1.6.1", 0);
-  loadTex("/assets/earth-night.jpg?v=1.6.1", 1);
+  loadTex("/assets/earth-day.jpg?v=1.6.2", 0);
+  loadTex("/assets/earth-night.jpg?v=1.6.2", 1);
   gl.uniform1i(globe.uni.uDay, 0);
   gl.uniform1i(globe.uni.uNight, 1);
 }
